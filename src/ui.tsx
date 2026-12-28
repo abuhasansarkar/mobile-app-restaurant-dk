@@ -100,7 +100,8 @@ export function T({
         fontFamily: b ? 'Bold' : size < 14 ? 'Medium' : 'Inter',
         fontSize: size,
         lineHeight: Math.ceil(size * 1.36),
-        letterSpacing: size >= 20 ? -0.75 : -0.15,
+        // Android measures tightened small text too narrow, and short labels then wrap.
+        letterSpacing: size >= 20 ? -0.75 : Platform.OS === 'android' ? 0 : -0.15,
         color,
         flexShrink: 1,
         ...style,
@@ -483,7 +484,8 @@ export function Page({
     );
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.paper }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      {/* Android draws edge to edge, so the keyboard covers the window there too instead of shrinking it. */}
+      <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={{ flex: 1 }}>
         <ScrollView
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}

@@ -26,6 +26,9 @@ async function whereAmI(): Promise<{ found: Found; unsure: boolean }> {
   });
   return { found: data!.address, unsure: data!.confirm };
 }
+/** "3. th"; the saved text of some addresses already has it. */
+const unit = (a: { floor?: string | null; door?: string | null }) =>
+  [a.floor && a.floor + '.', a.door].filter(Boolean).join(' ');
 export function Address() {
   const { t } = useApp(),
     user = useSession(),
@@ -141,7 +144,7 @@ export function Address() {
             <Row key={a.id}>
               <View style={{ flex: 1 }}>
                 <Choice
-                  title={[a.label, a.text, [a.floor && a.floor + '.', a.door].filter(Boolean).join(' ')]
+                  title={[a.label, a.text, a.text.includes(unit(a)) ? '' : unit(a)]
                     .filter(Boolean)
                     .join(' · ')}
                   selected={saved.data?.cart?.savedAddressId === a.id}
