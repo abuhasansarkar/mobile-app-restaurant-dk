@@ -6,6 +6,7 @@ import { ArrowRight, Bike, Clock, MapPin, Navigation, Phone, Store, Wallet } fro
 import { api, ApiError, isDriver, message, useSession } from '../api/client';
 import { useAction, useResource } from '../api/hooks';
 import { replaySteps, sendStep, useSteps, type Kind } from '../api/outbox';
+import { currentPosition } from '../api/position';
 import { useLive } from '../api/realtime';
 import { amountDue, cashIn, cashResult, nextStep, parseKroner, sortTasks, waitsForKitchen } from '../logic/driver';
 import { clock, dateTime } from '../logic/time';
@@ -686,12 +687,16 @@ function SharePosition({ taskId }: { taskId: string }) {
   useEffect(() => {
     if (!on) return;
     let live = true,
-      busy = false;
+      busy = false,
+      first = true;
     const sample = async () => {
       if (busy || AppState.currentState !== 'active') return;
       busy = true;
       try {
-        const at = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+        // Only the first reading may ask for better accuracy, not every one after it.
+        const mayAsk = first;
+        first = false;
+        const at = await currentPosition(mayAsk);
         if (!live) return;
         // The server takes positions within 150 metres only.
         if ((at.coords.accuracy ?? 999) > 150) throw new ApiError('WEAK_GPS');

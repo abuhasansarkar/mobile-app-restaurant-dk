@@ -8,7 +8,7 @@ import { comboChoices, comboPrice, comboReady, initialPicks, setPick, slotCount 
 import { day } from '../logic/time';
 import { useApp } from '../store';
 import { back, Btn, C, Card, Chip, Choice, go, Head, IconBtn, Page, Pic, Qty, Row, T, Tag, Tap } from '../ui';
-import { coverOf, Favorite, Info, Rating, useKroner, useOpens } from './cards';
+import { Favorite, Info, Rating, useCover, useKroner, useOpens } from './cards';
 import { CartButton, EmptyLabel, ErrorText, nameOf, Notice, readCart, Result, Skeleton } from './common';
 import { CENTER } from './home';
 
@@ -29,7 +29,7 @@ const description = (d: { descriptionDa: string | null; descriptionEn: string | 
   (en && d.descriptionEn) || d.descriptionDa || '';
 const fromPrice = (d: Dish) => (d.variants.length ? Math.min(...d.variants.map((v) => v.priceOre)) : d.priceOre);
 
-function Overlay({ cover, id }: { cover: ReturnType<typeof coverOf>; id?: string }) {
+function Overlay({ cover, id }: { cover: ReturnType<ReturnType<typeof useCover>>; id?: string }) {
   const { t } = useApp();
   return (
     <View>
@@ -108,6 +108,7 @@ export function Restaurant() {
     { t, lang, money, pickup, setMode } = useApp(),
     kr = useKroner(),
     opens = useOpens(),
+    coverFor = useCover(),
     [section, setSection] = useState('');
   const state = useResource(() => loadShop(slug), 'shop/' + slug);
   const missing = !!state.error && !state.data && (state.error as { status?: number }).status === 404;
@@ -168,7 +169,7 @@ export function Restaurant() {
             const show = (id: string) => !section || section === id || !names.some((n) => n.id === section);
             return (
               <>
-                <Overlay cover={coverOf(shop)} id={shop.id} />
+                <Overlay cover={coverFor(shop)} id={shop.id} />
                 <Row>
                   <T size={26} b style={{ flex: 1 }}>
                     {shop.name}
@@ -264,6 +265,7 @@ export function Restaurant() {
                           (c.slots.some((s) => s.choices.some((x) => x.supplementOre > 0)) ? t('Fra ', 'From ') : '') +
                           money(c.fromPriceOre)
                         }
+                        image={c.image?.card.webp}
                         on={() => router.push({ pathname: '/item', params: { slug, combo: c.id } })}
                       />
                     ))}
@@ -583,6 +585,7 @@ function Deal({ deal: d, title }: { deal: Combo; title: string }) {
       }
     >
       <Head title={title} />
+      {d.image ? <Pic src={{ uri: d.image.full.webp }} h={214} r={20} /> : null}
       <T b size={27}>
         {nameOf(d, lang)}
       </T>

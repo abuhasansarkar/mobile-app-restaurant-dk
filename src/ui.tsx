@@ -348,7 +348,8 @@ export function Split({ name, value, b = false }: { name: string; value: string;
       <T size={b ? 17 : 14} b={b} color={b ? C.ink : C.muted}>
         {name}
       </T>
-      <T b size={b ? 17 : 14}>
+      {/* A long name wraps before the amount does. */}
+      <T b size={b ? 17 : 14} style={{ flexShrink: 0, maxWidth: '70%' }}>
         {value}
       </T>
     </Row>

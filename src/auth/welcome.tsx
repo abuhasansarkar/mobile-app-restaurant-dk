@@ -6,6 +6,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { ArrowLeft, ArrowRight, Bike, MapPin, ShoppingBag } from 'lucide-react-native';
 import { T, Tap, Row, C, Btn, IconBtn } from '../ui';
+import { usePlatformImage } from '../api/images';
 import { useApp } from '../store';
 import { useWelcome } from './startup';
 
@@ -52,9 +53,14 @@ export default function Welcome() {
     { finish } = useWelcome(),
     [index, set] = useState(0),
     { height } = useWindowDimensions();
+  // Administrators can replace the three photos.
+  const photos = [
+    usePlatformImage('app_welcome_1', require('../../assets/menu/43.jpg')),
+    usePlatformImage('app_welcome_2', require('../../assets/menu/16.jpg')),
+    usePlatformImage('app_welcome_3', require('../../assets/menu/41.jpg')),
+  ];
   const screens = [
     {
-      image: require('../../assets/menu/43.jpg'),
       icon: MapPin,
       tag: t('Lokale favoritter', 'Local favourites'),
       title: t('Smag på dit nabolag', 'Taste your neighbourhood'),
@@ -64,7 +70,6 @@ export default function Welcome() {
       ),
     },
     {
-      image: require('../../assets/menu/16.jpg'),
       icon: ShoppingBag,
       tag: t('Op til 3 steder', 'Up to 3 places'),
       title: t('Flere steder. Én kurv.', 'More places. One cart.'),
@@ -74,7 +79,6 @@ export default function Welcome() {
       ),
     },
     {
-      image: require('../../assets/menu/41.jpg'),
       icon: Bike,
       tag: t('Levering eller afhentning', 'Delivery or pickup'),
       title: t('Følg din mad hele vejen', 'Follow every order'),
@@ -103,7 +107,7 @@ export default function Welcome() {
             backgroundColor: C.ink,
           }}
         >
-          <Image source={s.image} style={{ position: 'absolute', inset: 0 }} contentFit="cover" />
+          <Image source={photos[index]} style={{ position: 'absolute', inset: 0 }} contentFit="cover" />
           <LinearGradient
             colors={['rgba(19,10,3,.72)', 'transparent', 'rgba(19,10,3,.45)']}
             style={{ position: 'absolute', inset: 0 }}

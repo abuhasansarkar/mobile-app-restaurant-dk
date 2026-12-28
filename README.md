@@ -22,6 +22,8 @@
 
 ## প্রকাশ
 
+APK বানানো ও ফোনে ইনস্টল: [APK-GUIDE.md](APK-GUIDE.md)।
+
 1. `npx eas-cli login`, তারপর `npx eas-cli init`। এতে `app.json`-এ project ID বসে; এটি ছাড়া পুশ কাজ করে না।
 2. `app.json`-এর `dk.starpay.restaurant` ঠিক আছে কি না দেখুন। প্রথম প্রকাশের পর এটি আর বদলানো যায় না।
 3. ওয়েবের env-এ `IOS_CUSTOMER_APP_ID`, `ANDROID_CUSTOMER_PACKAGE`, `ANDROID_CUSTOMER_SHA256` দিন (`npx eas-cli credentials` থেকে), যাতে ইমেইল ও অর্ডারের লিংক অ্যাপে খোলে।

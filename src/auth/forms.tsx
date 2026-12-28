@@ -20,6 +20,7 @@ import {
 import { useApp } from '../store';
 import { useWelcome } from './startup';
 import { Language } from './welcome';
+import { usePlatformImage } from '../api/images';
 import { useAction } from '../api/hooks';
 import { ApiError, googleStart, identity, mergeCart, message, useSession } from '../api/client';
 import { otpAutofill } from '../live/phone';
@@ -131,6 +132,8 @@ export function AuthForm({ initial }: { initial: Step }) {
   }, [byLink, link, run, session]);
   const login = step === 'login',
     signup = step === 'register',
+    loginPhoto = usePlatformImage('app_login', require('../../assets/menu/43.jpg')),
+    signupPhoto = usePlatformImage('app_signup', require('../../assets/menu/41.jpg')),
     verify = step === 'verify',
     sms = step === 'sms',
     pin = verify || sms,
@@ -303,7 +306,7 @@ export function AuthForm({ initial }: { initial: Step }) {
           style={{ borderRadius: 23, overflow: 'hidden', height: signup ? 112 : 155, backgroundColor: C.soft }}
         >
           <Image
-            source={signup ? require('../../assets/menu/41.jpg') : require('../../assets/menu/43.jpg')}
+            source={signup ? signupPhoto : loginPhoto}
             style={{ flex: 1 }}
             contentFit="cover"
           />

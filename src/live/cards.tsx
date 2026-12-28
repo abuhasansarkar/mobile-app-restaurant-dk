@@ -4,6 +4,7 @@ import { type ImageSource } from 'expo-image';
 import { Bike, Clock, Heart, Star, Store } from 'lucide-react-native';
 import { useSession, type Entity } from '../api/client';
 import { toggleFavorite, useFavorites } from '../api/favorites';
+import { usePlatformImages } from '../api/images';
 import { clock, day, dayKey } from '../logic/time';
 import { useApp } from '../store';
 import { C, Card, go, IconBtn, Pic, Row, T, Tag, Tap } from '../ui';
@@ -30,14 +31,18 @@ const photos: Record<string, number> = {
 };
 const everyday: number = require('../../assets/menu/41.jpg');
 type Image = Entity['Image'];
-/** The restaurant's own photo, or a neutral one for its kitchen while it has none. */
-export function coverOf(shop: { cover?: Image; cuisines?: { code: string }[] } | null | undefined, size: 'thumb' | 'card' = 'card') {
-  const own = shop?.cover?.[size].webp;
+type Covered = { cover?: Image; cuisines?: { code: string }[] } | null | undefined;
+/** The restaurant's own photo, else the default administrators chose, else a built-in one for its kitchen. */
+export function useCover() {
+  const standard = usePlatformImages().restaurant_cover;
+  return (shop: Covered, size: 'thumb' | 'card' = 'card') => coverOf(shop, size, standard);
+}
+function coverOf(shop: Covered, size: 'thumb' | 'card', standard: Image | undefined) {
+  const own = (shop?.cover ?? standard)?.[size].webp;
   if (own) return { uri: own } satisfies ImageSource;
   const code = shop?.cuisines?.find((c) => photos[c.code])?.code;
   return code ? photos[code] : everyday;
 }
-export const isStock = (source: unknown) => typeof source === 'number';
 
 export function Favorite({ id }: { id: string }) {
   const { t } = useApp(),
@@ -115,7 +120,8 @@ export function useOpens() {
 export function ShopCard({ shop: s, pickup, note }: { shop: Shop; pickup: boolean; note?: string }) {
   const { t, lang } = useApp(),
     kr = useKroner(),
-    opens = useOpens();
+    opens = useOpens(),
+    coverFor = useCover();
   const style = s.cuisines
     .slice(0, 2)
     .map((c) => nameOf(c, lang))
@@ -141,7 +147,7 @@ export function ShopCard({ shop: s, pickup, note }: { shop: Shop; pickup: boolea
           .join(', ')}
       >
         <View style={{ opacity: s.status.open ? 1 : 0.6 }}>
-          <Pic src={coverOf(s)} h={167} r={0} />
+          <Pic src={coverFor(s)} h={167} r={0} />
         </View>
         <View style={{ padding: 15, gap: 6 }}>
           <Row>

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
-import { type ImageSource } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowRight, Check, CreditCard, Navigation, Phone, ShoppingBag } from 'lucide-react-native';
 import { api, useGuest, useSession } from '../api/client';
@@ -12,7 +11,7 @@ import { isOnline } from '../logic/payment';
 import { clock, dateTime, day, eta } from '../logic/time';
 import { useApp } from '../store';
 import { Btn, C, Card, Choice, go, Head, Page, Pic, Row, Split, T, Tag, Tap } from '../ui';
-import { coverOf } from './cards';
+import { useCover, type Shop } from './cards';
 import { addressLine, Confirm, EmptyLabel, ErrorText, lineDetails, nameOf, Notice, openOrder, Result, SignIn, Skeleton } from './common';
 import { PinMap } from './map';
 
@@ -21,18 +20,18 @@ export const readCheckout = async (checkoutId: string) =>
 export type Checkout = Awaited<ReturnType<typeof readCheckout>>;
 export type Order = Checkout['orders'][number];
 
-const covers = new Map<string, number | ImageSource>();
+const covers = new Map<string, Pick<Shop, 'cover' | 'cuisines'>>();
 /** Orders carry no photo; the restaurant's page does. */
 export function ShopPhoto({ slug, size }: { slug: string | null; size: number }) {
-  const [photo, set] = useState<number | ImageSource>(covers.get(slug ?? '') ?? coverOf(null));
+  const coverFor = useCover(),
+    [shop, set] = useState(covers.get(slug ?? ''));
   useEffect(() => {
     if (!slug || covers.has(slug)) return;
     let live = true;
     api.GET('/api/v1/restaurants/{slug}', { params: { path: { slug } } }).then(
       (r) => {
-        const next = coverOf(r.data, 'thumb');
-        covers.set(slug, next);
-        if (live) set(next);
+        covers.set(slug, r.data!);
+        if (live) set(r.data!);
       },
       () => undefined,
     );
@@ -40,7 +39,7 @@ export function ShopPhoto({ slug, size }: { slug: string | null; size: number })
       live = false;
     };
   }, [slug]);
-  return <Pic src={photo} h={size} w={size} />;
+  return <Pic src={coverFor(shop, 'thumb')} h={size} w={size} />;
 }
 export function Orders() {
   const { t, lang, money } = useApp(),

@@ -11,6 +11,7 @@
     "preview": {
       "distribution": "internal",
       "environment": "preview",
+      "android": { "buildType": "apk" },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://restaurant.starpay.dk"
       }

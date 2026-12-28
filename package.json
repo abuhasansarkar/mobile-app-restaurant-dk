@@ -53,6 +53,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
+    "apk": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1",
+    "apk:test": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1 -Test",
     "lint": "expo lint",
     "api:sync": "node scripts/sync-api.cjs",
     "typecheck": "tsc --noEmit",

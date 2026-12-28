@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { ChevronDown, Heart, Search, SlidersHorizontal } from 'lucide-react-native';
@@ -14,7 +15,7 @@ import { Btn, C, Card, Choice, go, Head, IconBtn, Page, Pic, Row, T, Tap } from 
 import { ShopCard, useKroner, type Shop } from './cards';
 import { CartButton, EmptyLabel, ErrorText, href, nameOf, Notice, readCart, Result, SignIn, Skeleton } from './common';
 
-type Cuisine = Entity['Cuisine'];
+type Cuisine = Entity['CuisineListItem'];
 const icons: Record<string, number> = {
   pizza: require('../../assets/menu/Pizza.png'),
   burger: require('../../assets/menu/Burgers.png'),
@@ -32,9 +33,14 @@ const plates: Record<string, number> = {
   vegetarian: require('../../assets/menu/41.jpg'),
   vegan: require('../../assets/menu/76.jpg'),
 };
-/** The designed categories first, then the ones with a photo. Search finds every other kitchen. */
-const shown = (all: Cuisine[]) =>
-  [...Object.keys(icons), ...Object.keys(plates)].flatMap((code) => all.filter((c) => c.code === code));
+/** The designed categories first, then the ones with a photo (built in or chosen by administrators). Search finds the rest. */
+const shown = (all: Cuisine[]) => {
+  const designed = [...Object.keys(icons), ...Object.keys(plates)];
+  return [
+    ...designed.flatMap((code) => all.filter((c) => c.code === code)),
+    ...all.filter((c) => c.image && !designed.includes(c.code)),
+  ];
+};
 
 export function useDelayed(text: string) {
   const [term, set] = useState(text.trim());
@@ -69,12 +75,11 @@ export function Catalog({ search = false }: { search?: boolean }) {
     [free, setFree] = useState(false),
     more = useAction();
   const extras = useResource(async () => {
-    const [c, b, s] = await Promise.all([
+    const [c, s] = await Promise.all([
       api.GET('/api/v1/cuisines'),
-      api.GET('/api/v1/banners').catch(() => null),
       api.GET('/api/v1/status').catch(() => null),
     ]);
-    return { cuisines: c.data!.items, banners: b?.data?.items ?? [], maintenance: !!s?.data?.maintenance };
+    return { cuisines: c.data!.items, maintenance: !!s?.data?.maintenance };
   }, 'extras');
   const load = async (cursor?: string) => {
     const address = await whereTo(user);
@@ -123,6 +128,13 @@ export function Catalog({ search = false }: { search?: boolean }) {
   const data = useResource(
     () => load(),
     ['shops', search, pickup, sort, cuisine, openNow, free, searching ? term : '', lang].join('/'),
+  );
+  const city = data.data?.address?.city;
+  // Banners can be for one city only, so they follow the address.
+  const banners = useResource(
+    async () =>
+      search ? [] : (await api.GET('/api/v1/banners', { params: { query: city ? { city } : {} } })).data!.items.slice(0, 5),
+    ['banners', search, city].join('/'),
   );
   const placeholder = t('Søg mad eller restaurant', 'Search food or restaurants');
   const address = data.data?.address;
@@ -240,7 +252,8 @@ export function Catalog({ search = false }: { search?: boolean }) {
         >
           {shown(extras.data.cuisines).map((c) => {
             const active = cuisine === c.code,
-              icon = icons[c.code];
+              photo = c.image?.thumb.webp,
+              icon = photo ? undefined : icons[c.code];
             return (
               <Tap
                 key={c.code}
@@ -258,7 +271,7 @@ export function Catalog({ search = false }: { search?: boolean }) {
                     borderColor: active ? C.orange : C.line,
                   }}
                 >
-                  <Pic src={icon ?? plates[c.code]} w={48} h={48} r={16} transparent={!!icon} />
+                  <Pic src={photo ? { uri: photo } : (icon ?? plates[c.code])} w={48} h={48} r={16} transparent={!!icon} />
                 </View>
                 <T size={12} b lines={1} color={active ? C.accent : C.ink}>
                   {nameOf(c, lang).split(' & ')[0]}
@@ -276,21 +289,15 @@ export function Catalog({ search = false }: { search?: boolean }) {
           )}
         />
       )}
-      {!search && !filtered && !!extras.data?.banners.length && (
+      {!search && !filtered && !!banners.data?.length && (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           style={{ marginHorizontal: -18, flexGrow: 0 }}
           contentContainerStyle={{ gap: 12, paddingHorizontal: 18 }}
         >
-          {extras.data.banners.map((b) => (
-            <Tap key={b.id} label={(lang && b.titleEn) || b.title} disabled={!b.linkUrl} on={() => openBanner(b.linkUrl)}>
-              <Image
-                source={{ uri: b.imageUrl }}
-                contentFit="cover"
-                style={{ width: 290, height: 130, borderRadius: 18, backgroundColor: C.soft }}
-              />
-            </Tap>
+          {banners.data.map((b) => (
+            <Banner key={b.id} banner={b} title={(lang && b.titleEn) || b.title} />
           ))}
         </ScrollView>
       )}
@@ -364,6 +371,41 @@ export function Catalog({ search = false }: { search?: boolean }) {
         )}
       </Result>
     </Page>
+  );
+}
+type BannerData = { imageUrl: string; linkUrl: string | null };
+/** A picture with its title; it is a button only when it leads somewhere. */
+function Banner({ banner: b, title }: { banner: BannerData; title: string }) {
+  const content = (
+    <>
+      <Image
+        source={{ uri: b.imageUrl }}
+        contentFit="cover"
+        style={{ width: 290, height: 163, borderRadius: 18, backgroundColor: C.soft }}
+      />
+      <LinearGradient
+        colors={['transparent', 'rgba(19,10,3,.8)']}
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 90,
+          borderBottomLeftRadius: 18,
+          borderBottomRightRadius: 18,
+        }}
+      />
+      <T b size={16} color="white" lines={2} style={{ position: 'absolute', left: 14, right: 14, bottom: 12 }}>
+        {title}
+      </T>
+    </>
+  );
+  return b.linkUrl ? (
+    <Tap label={title} on={() => openBanner(b.linkUrl)}>
+      {content}
+    </Tap>
+  ) : (
+    <View>{content}</View>
   );
 }
 function openBanner(url: string | null) {

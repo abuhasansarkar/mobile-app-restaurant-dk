@@ -4,6 +4,7 @@ import * as Location from 'expo-location';
 import { LocateFixed, MapPin, Trash2 } from 'lucide-react-native';
 import { api, ApiError, useSession } from '../api/client';
 import { useAction, useResource } from '../api/hooks';
+import { currentPosition } from '../api/position';
 import { useApp } from '../store';
 import { back, Btn, C, Card, Choice, Field, Head, IconBtn, Page, Row, T, Tag } from '../ui';
 import { ErrorText, Notice, readCart } from './common';
@@ -15,7 +16,7 @@ async function whereAmI(): Promise<{ found: Found; unsure: boolean }> {
   if (!(await Location.requestForegroundPermissionsAsync()).granted) throw new ApiError('LOCATION_DENIED');
   let at: Location.LocationObject;
   try {
-    at = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+    at = await currentPosition();
   } catch {
     throw new ApiError('LOCATION_FAILED');
   }
