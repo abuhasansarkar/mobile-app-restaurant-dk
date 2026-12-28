@@ -26,9 +26,13 @@ export function PhoneCheck({ guest }: { guest: boolean }) {
     const id = setTimeout(() => wait(seconds - 1), 1000);
     return () => clearTimeout(id);
   }, [seconds]);
+  const verify = (to: string, value: string) => (guest ? identity.verifyGuest(to, value) : identity.verifyPhone(to, value));
   const send = (to: string) =>
     void act.run(async () => {
-      await identity.requestPhone(to, lang ? 'en' : 'da', guest ? 'guest_checkout' : 'verify_phone');
+      if (!(await identity.requestPhone(to, lang ? 'en' : 'da', guest ? 'guest_checkout' : 'verify_phone'))) {
+        await verify(to, '000000');
+        return;
+      }
       setSent(to);
       setCode('');
       wait(60);
@@ -75,7 +79,7 @@ export function PhoneCheck({ guest }: { guest: boolean }) {
         busy={act.busy}
         disabled={code.length !== 6}
         title={t('Bekræft', 'Verify')}
-        on={() => void act.run(() => (guest ? identity.verifyGuest(sent, code) : identity.verifyPhone(sent, code)))}
+        on={() => void act.run(() => verify(sent, code))}
       />
       <Tap disabled={act.busy || seconds > 0} on={() => send(sent)}>
         <T b color={C.accent}>

@@ -252,7 +252,11 @@ export function AuthForm({ initial }: { initial: Step }) {
         return;
       }
       if (step === 'phone') {
-        await identity.requestPhone(number, locale, 'verify_phone');
+        if (!(await identity.requestPhone(number, locale, 'verify_phone'))) {
+          await identity.verifyPhone(number, '000000');
+          router.replace('/account');
+          return;
+        }
         wait(60);
         change('sms');
         return;

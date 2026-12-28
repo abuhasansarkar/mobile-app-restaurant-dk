@@ -3,7 +3,7 @@ import { AppState, Linking, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Location from 'expo-location';
 import { ArrowRight, Bike, Clock, MapPin, Navigation, Phone, Store, Wallet } from 'lucide-react-native';
-import { api, ApiError, isDriver, message, useSession } from '../api/client';
+import { api, ApiError, drivesFor, isDriver, message, useSession } from '../api/client';
 import { useAction, useResource } from '../api/hooks';
 import { replaySteps, sendStep, useSteps, type Kind } from '../api/outbox';
 import { currentPosition } from '../api/position';
@@ -72,15 +72,20 @@ function Gate({ tab, children }: { tab?: string; children: ReactNode }) {
     </Page>
   );
 }
+/** Which restaurant(s) you drive for, on every driver screen. */
 function Header({ on }: { on: boolean | undefined }) {
-  const { t } = useApp();
+  const { t } = useApp(),
+    places = drivesFor(useSession());
   return (
     <Row style={{ justifyContent: 'space-between' }}>
-      <Row>
+      <Row style={{ flex: 1 }}>
         <Bike color={C.accent} size={25} />
-        <T size={18} b>
-          {t('Bud', 'Driver')}
-        </T>
+        <View style={{ flex: 1 }}>
+          <T size={18} b>
+            {places.map((r) => r.name).join(', ')}
+          </T>
+          <T color={C.muted}>{t('Bud', 'Driver')}</T>
+        </View>
       </Row>
       {on !== undefined && <Tag ok={on} text={on ? t('På vagt', 'On shift') : t('Ikke på vagt', 'Off shift')} />}
     </Row>
@@ -233,7 +238,7 @@ export function Shift() {
     async () => (driver ? { tasks: await readTasks(), shifts: await readShifts() } : { tasks: [], shifts: [] }),
     'shift',
   );
-  const places = (session?.memberships ?? []).flatMap((m) => m.restaurants).filter((r) => r.roles.includes('driver'));
+  const places = drivesFor(session);
   const save = (action: () => Promise<unknown>) =>
     void act.run(async () => {
       try {

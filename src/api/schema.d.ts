@@ -755,7 +755,7 @@ export interface paths {
         put?: never;
         /**
          * Send an SMS code
-         * @description `verify_phone` requires a signed-in user; `guest_checkout` is public. Limits: 3 per phone per 15 min, 10 per day, 5 per IP per hour.
+         * @description `verify_phone` requires a signed-in user; `guest_checkout` is public. Limits: 3 per phone per 15 min, 10 per day, 5 per IP per hour. `codeRequired` is false only in local development with DEV_SKIP_PHONE_OTP=true: no SMS is sent and `/auth/otp/verify` accepts any 6 digits.
          */
         post: {
             parameters: {
@@ -785,6 +785,7 @@ export interface paths {
                         "application/json": {
                             phone: string;
                             expiresInSeconds: number;
+                            codeRequired: boolean;
                         };
                     };
                 };
@@ -2238,7 +2239,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description CVR_UNAVAILABLE (enter legalName and address manually) */
+                /** @description CVR_UNAVAILABLE (apply with manual: true, legalName and address) */
                 503: {
                     headers: {
                         [name: string]: unknown;
@@ -2268,7 +2269,7 @@ export interface paths {
         put?: never;
         /**
          * Apply as a merchant (creates the merchant, owner membership and terminal claim)
-         * @description Requires a verified email and the current terms version. Applying again while pending returns the existing application (200).
+         * @description Requires a verified email and the current terms version. Applying again while pending returns the existing application (200). Company details come from the CVR register, or from legalName and address with manual: true; typed details stay unverified until an admin confirms them.
          */
         post: {
             parameters: {
@@ -2281,6 +2282,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         cvr: string;
+                        manual?: boolean;
                         legalName?: string;
                         address?: {
                             street: string;
@@ -2323,7 +2325,7 @@ export interface paths {
                         "application/json": components["schemas"]["MyMerchantApplication"];
                     };
                 };
-                /** @description CVR_INVALID, CVR_NOT_ACTIVE, CVR_DETAILS_REQUIRED, TERMS_NOT_ACCEPTED, POS_SERIAL_INVALID, PHONE_INVALID */
+                /** @description CVR_INVALID, CVR_NOT_ACTIVE, CVR_DETAILS_REQUIRED (legalName and address), TERMS_NOT_ACCEPTED, POS_SERIAL_INVALID, PHONE_INVALID */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -22381,7 +22383,7 @@ export interface paths {
         put?: never;
         /**
          * Approve: merchant verified, pending terminals verified (except rejectPosDeviceIds)
-         * @description A note is required when a terminal does not match our sales records. If the CVR register was unavailable at application time, cvrVerifiedManually must be true.
+         * @description A note is required when a terminal does not match our sales records. If the company details were typed by the applicant (checklist.cvrVerified = false), cvrVerifiedManually must be true.
          */
         post: {
             parameters: {

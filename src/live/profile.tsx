@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import {
   Bell,
@@ -11,9 +12,10 @@ import {
   Phone,
   ShieldCheck,
   ShoppingBag,
+  Store,
   UserRound,
 } from 'lucide-react-native';
-import { api, identity, isDriver, useSession } from '../api/client';
+import { api, identity, isDriver, useSession, type Account } from '../api/client';
 import { useAction, useResource } from '../api/hooks';
 import { push } from '../api/push';
 import { useLive } from '../api/realtime';
@@ -48,6 +50,37 @@ export function PushChoice({ title }: { title: string }) {
       />
       <ErrorText error={act.error} />
     </>
+  );
+}
+const ROLES: Record<string, [string, string]> = {
+  owner: ['Ejer', 'Owner'],
+  manager: ['Manager', 'Manager'],
+  cashier: ['Kasse', 'Cashier'],
+  kitchen: ['Køkken', 'Kitchen'],
+  driver: ['Bud', 'Driver'],
+};
+/** For staff and owners: which restaurant they work at and as what. Customers see nothing. */
+function Work({ session }: { session: Account | null }) {
+  const { t } = useApp();
+  const places = (session?.memberships ?? []).flatMap((m) =>
+    m.restaurants.map((r) => ({ ...r, roles: m.isOwner ? ['owner'] : r.roles })),
+  );
+  if (!places.length) return null;
+  return (
+    <Card>
+      <T b size={20}>
+        {t('Her arbejder du', 'Where you work')}
+      </T>
+      {places.map((r) => (
+        <Row key={r.id}>
+          <Store size={20} color={C.accent} />
+          <View style={{ flex: 1 }}>
+            <T b>{r.name}</T>
+            <T color={C.muted}>{r.roles.map((x) => (ROLES[x] ? t(...ROLES[x]) : x)).join(', ')}</T>
+          </View>
+        </Row>
+      ))}
+    </Card>
   );
 }
 export function Profile() {
@@ -99,6 +132,7 @@ export function Profile() {
         />
         {!user && <Btn alt title={t('Opret konto', 'Create account')} on={() => go('/register')} />}
       </Card>
+      <Work session={session} />
       <Card>
         <Choice
           icon={MapPin}

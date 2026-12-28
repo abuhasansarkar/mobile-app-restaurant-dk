@@ -243,8 +243,10 @@ export const identity = {
         .POST('/api/v1/mobile/auth/logout', { ...header, body: { refreshToken } })
         .catch(() => undefined);
   },
+  /** Sends the text message. False = no code is needed (a local server with DEV_SKIP_PHONE_OTP). */
   async requestPhone(phone: string, locale: 'da' | 'en', purpose: 'verify_phone' | 'guest_checkout' | 'reauth') {
-    await api.POST('/api/v1/auth/otp/request', { body: { purpose, phone, locale } });
+    const { data } = await api.POST('/api/v1/auth/otp/request', { body: { purpose, phone, locale } });
+    return data?.codeRequired !== false;
   },
   async verifyPhone(phone: string, code: string) {
     await api.POST('/api/v1/mobile/auth/otp/verify', { ...header, body: { phone, code, purpose: 'verify_phone' } });
@@ -260,5 +262,7 @@ export const identity = {
   },
   clearGuest: () => setGuest(null),
 };
-export const isDriver = (s: Account | null) =>
-  !!s?.memberships.some((m) => m.restaurants.some((r) => r.roles.includes('driver')));
+/** The restaurants this person drives for. */
+export const drivesFor = (s: Account | null) =>
+  (s?.memberships ?? []).flatMap((m) => m.restaurants).filter((r) => r.roles.includes('driver'));
+export const isDriver = (s: Account | null) => drivesFor(s).length > 0;
