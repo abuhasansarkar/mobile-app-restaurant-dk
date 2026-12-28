@@ -1,0 +1,5 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Restaurant DK uses your location to find your address, and to show the customer where the driver is during a delivery."
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Restaurant DK bruger din placering til at finde din adresse, og til at vise kunden hvor buddet er under en levering."
+  }
+}

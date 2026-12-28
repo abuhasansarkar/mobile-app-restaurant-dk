@@ -1,0 +1,85 @@
+{
+  "expo": {
+    "name": "Restaurant DK",
+    "slug": "restaurant-dk",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "restaurantdk",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/brand/icon.png",
+    "ios": {
+      "bundleIdentifier": "dk.starpay.restaurant",
+      "supportsTablet": true,
+      "associatedDomains": ["applinks:restaurant.starpay.dk"],
+      "config": {
+        "usesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "dk.starpay.restaurant",
+      "predictiveBackGestureEnabled": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive.png",
+        "monochromeImage": "./assets/brand/adaptive.png",
+        "backgroundColor": "#FF6B1A"
+      },
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            { "scheme": "https", "host": "restaurant.starpay.dk", "pathPrefix": "/orders/" },
+            { "scheme": "https", "host": "restaurant.starpay.dk", "pathPrefix": "/en/orders/" },
+            { "scheme": "https", "host": "restaurant.starpay.dk", "path": "/verify" },
+            { "scheme": "https", "host": "restaurant.starpay.dk", "path": "/en/verify" },
+            { "scheme": "https", "host": "restaurant.starpay.dk", "path": "/reset" },
+            { "scheme": "https", "host": "restaurant.starpay.dk", "path": "/en/reset" }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/brand/favicon.png"
+    },
+    "locales": {
+      "da": "./assets/locales/da.json",
+      "en": "./assets/locales/en.json"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FBF6F1",
+          "image": "./assets/brand/splash.png",
+          "imageWidth": 120
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Restaurant DK bruger din placering til at finde din adresse, og til at vise kunden hvor buddet er under en levering."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/brand/notification.png",
+          "color": "#CC4A0B",
+          "defaultChannel": "default"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}
