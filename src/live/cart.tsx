@@ -299,7 +299,7 @@ export function Cart() {
       footer={
         cart?.groups.length ? (
           needsAddress ? (
-            <Btn icon={MapPin} title={t('Vælg adresse', 'Choose address')} on={() => go('/address')} />
+            <Btn icon={MapPin} title={t('Vælg adresse', 'Choose address')} on={() => go('/address?exact=1')} />
           ) : (
             <Btn
               title={t('Gå til kassen', 'Checkout') + '   ·   ' + money(cart.totalOre - cart.groups.reduce((n, g) => n + discount(g.restaurant.id), 0))}
@@ -339,7 +339,7 @@ export function Cart() {
             ))}
             {delivery && c.address && (
               <Card>
-                <Choice link icon={MapPin} title={addressLine(c.address)} on={() => go('/address')} />
+                <Choice link icon={MapPin} title={addressLine(c.address)} on={() => go('/address?exact=1')} />
               </Card>
             )}
             {c.groups.length > 0 && c.groups.length < 3 && (

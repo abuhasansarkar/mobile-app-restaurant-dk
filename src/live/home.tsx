@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { ChevronDown, Heart, Search, SlidersHorizontal } from 'lucide-react-native';
+import { currentArea, useArea } from '../api/area';
 import { api, useSession, type Entity } from '../api/client';
 import { rememberFavorites } from '../api/favorites';
 import { useAction, useResource } from '../api/hooks';
@@ -55,10 +56,13 @@ export const CENTER = { lat: 55.6761, lng: 12.5683 };
 type Sort = 'recommended' | 'eta' | 'delivery_fee' | 'rating';
 
 let tried = '';
-/** The cart's address decides the area. A signed-in person without one starts at their default address. */
+/**
+ * The cart's address decides the area, then the postcode the customer chose. A signed-in person
+ * without either starts at their default address.
+ */
 async function whereTo(user: string | undefined) {
   const cart = await readCart();
-  if (cart.address || !user || tried === user) return cart.address;
+  if (cart.address || currentArea() || !user || tried === user) return cart.address;
   tried = user;
   const saved = (await api.GET('/api/v1/me/addresses')).data?.items.find((a) => a.isDefault);
   if (!saved) return null;
@@ -74,6 +78,7 @@ export function Catalog({ search = false }: { search?: boolean }) {
     [sort, setSort] = useState<Sort>('recommended'),
     [openNow, setOpen] = useState(false),
     [free, setFree] = useState(false),
+    chosen = useArea(),
     more = useAction();
   const extras = useResource(async () => {
     const [c, s] = await Promise.all([
@@ -84,11 +89,12 @@ export function Catalog({ search = false }: { search?: boolean }) {
   }, 'extras');
   const load = async (cursor?: string) => {
     const address = await whereTo(user);
-    const point = address?.location ?? CENTER;
+    const area = address ? null : currentArea();
+    const point = (address ?? area)?.location ?? CENTER;
     const at = {
       lat: point.lat,
       lng: point.lng,
-      postcode: address?.postcode,
+      postcode: (address ?? area)?.postcode,
       mode: pickup ? ('pickup' as const) : ('delivery' as const),
     };
     if (searching) {
@@ -128,9 +134,11 @@ export function Catalog({ search = false }: { search?: boolean }) {
   };
   const data = useResource(
     () => load(),
-    ['shops', search, pickup, sort, cuisine, openNow, free, searching ? term : '', lang].join('/'),
+    ['shops', chosen?.postcode, search, pickup, sort, cuisine, openNow, free, searching ? term : '', lang].join('/'),
   );
-  const city = data.data?.address?.city;
+  const address = data.data?.address,
+    area = address ? null : chosen,
+    city = (address ?? area)?.city;
   // Banners can be for one city only, so they follow the address.
   const banners = useResource(
     async () =>
@@ -138,7 +146,6 @@ export function Catalog({ search = false }: { search?: boolean }) {
     ['banners', search, city].join('/'),
   );
   const placeholder = t('Søg mad eller restaurant', 'Search food or restaurants');
-  const address = data.data?.address;
   const filtered = !!cuisine || openNow || free || searching;
   return (
     <Page tab={search ? '/search' : '/'} footer={<CartButton />} refresh={() => data.reload(true)}>
@@ -169,7 +176,7 @@ export function Catalog({ search = false }: { search?: boolean }) {
               </T>
               <Row style={{ gap: 5 }}>
                 <T size={17} lines={1} b>
-                  {address ? `${address.street} ${address.houseNo}` : t('Vælg adresse', 'Choose address')}
+                  {address ? `${address.street} ${address.houseNo}` : area ? area.text : t('Vælg adresse', 'Choose address')}
                 </T>
                 <ChevronDown size={16} color={C.ink} />
               </Row>
@@ -316,7 +323,7 @@ export function Catalog({ search = false }: { search?: boolean }) {
       <Result state={data} loading={<Skeleton h={270} rows={2} />}>
         {(d) => (
           <>
-            {!search && !d.address && (
+            {!search && !d.address && !area && (
               <Notice
                 text={t(
                   'Viser steder i København. Vælg din adresse for at se, hvem der leverer til dig.',
@@ -424,7 +431,7 @@ export function Saved() {
     if (!user) return [];
     const [saved, cart] = await Promise.all([api.GET('/api/v1/me/favorites'), readCart()]);
     rememberFavorites(saved.data!.items);
-    const point = cart.address?.location ?? CENTER;
+    const point = (cart.address ?? currentArea())?.location ?? CENTER;
     return Promise.all(
       saved.data!.items.map(async (f): Promise<{ id: string; card: Shop | null; name: string }> => {
         const shop = await api

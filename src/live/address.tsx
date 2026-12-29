@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import * as Location from 'expo-location';
-import { LocateFixed, MapPin, Trash2 } from 'lucide-react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { LocateFixed, MapIcon, MapPin, Trash2 } from 'lucide-react-native';
+import { chooseArea, clearArea } from '../api/area';
 import { api, ApiError, useSession } from '../api/client';
 import { useAction, useResource } from '../api/hooks';
 import { currentPosition } from '../api/position';
@@ -31,6 +33,8 @@ async function whereAmI(): Promise<{ found: Found; unsure: boolean }> {
 const unit = (a: { floor?: string | null; door?: string | null }) =>
   [a.floor && a.floor + '.', a.door].filter(Boolean).join(' ');
 export function Address() {
+  // From the cart and checkout: food is delivered to a house, so a whole postcode is not offered.
+  const exact = !!useLocalSearchParams<{ exact?: string }>().exact;
   const { t } = useApp(),
     user = useSession(),
     act = useAction(),
@@ -44,8 +48,8 @@ export function Address() {
   const list = useResource(
     async () =>
       term.length >= 3 && term !== found?.text
-        ? (await api.GET('/api/v1/addresses/autocomplete', { params: { query: { q: term } } })).data!.items
-        : [],
+        ? (await api.GET('/api/v1/addresses/autocomplete', { params: { query: { q: term } } })).data!
+        : null,
     'address/' + term + (found?.providerId ?? ''),
   );
   const saved = useResource(async () => {
@@ -63,6 +67,7 @@ export function Address() {
     act.run(async () => {
       const place = { floor: floor.trim() || null, door: door.trim() || null };
       await api.PUT('/api/v1/cart/address', { body: { providerId: found!.providerId, ...place } });
+      clearArea();
       if (user && keep && !mine.some((a) => a.providerId === found!.providerId))
         await api
           .POST('/api/v1/me/addresses', { body: { providerId: found!.providerId, ...place } })
@@ -85,7 +90,7 @@ export function Address() {
       <Head title={t('Din adresse', 'Your address')} />
       <Card>
         <Field
-          title={t('Vej og husnummer', 'Street and number')}
+          title={exact ? t('Vej og husnummer', 'Street and number') : t('Adresse eller postnummer', 'Address or postcode')}
           placeholder="Vesterbrogade 24, 1620"
           autoComplete="street-address"
           autoCorrect={false}
@@ -95,11 +100,25 @@ export function Address() {
             setFound(null);
           }}
         />
+        {!found && !exact && list.data?.area && (
+          <Choice
+            link
+            icon={MapIcon}
+            title={`${list.data.area.text} · ${t('hele området', 'whole area')}`}
+            on={() => {
+              const area = list.data!.area!;
+              void act.run(async () => {
+                await chooseArea(area);
+                back();
+              });
+            }}
+          />
+        )}
         {!found &&
-          list.data?.map((a) => (
+          list.data?.items.map((a) => (
             <Choice key={a.providerId} link icon={MapPin} title={a.text} on={() => choose(a)} />
           ))}
-        {!found && term.length >= 3 && list.data?.length === 0 && !list.busy && (
+        {!found && term.length >= 3 && list.data?.items.length === 0 && (exact || !list.data.area) && !list.busy && (
           <T color={C.muted}>{t('Ingen adresser fundet. Tjek stavemåden.', 'No addresses found. Check the spelling.')}</T>
         )}
         {!found && <ErrorText error={list.error} />}
@@ -152,6 +171,7 @@ export function Address() {
                   on={() =>
                     void act.run(async () => {
                       await api.PUT('/api/v1/cart/address', { body: { addressId: a.id } });
+                      clearArea();
                       back();
                     })
                   }
@@ -174,8 +194,8 @@ export function Address() {
       )}
       <T size={13} color={C.muted}>
         {t(
-          'Vi bruger adressen til at finde steder, der leverer til dig.',
-          'We use the address to find places that deliver to you.',
+          'Vi bruger adressen til at finde steder, der leverer til dig. Et postnummer er nok til at se dig omkring; når du bestiller, skal vi bruge hele adressen.',
+          'We use the address to find places that deliver to you. A postcode is enough to look around; to order we need the full address.',
         )}
       </T>
     </Page>

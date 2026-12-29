@@ -248,7 +248,7 @@ export function Checkout() {
                     link
                     icon={MapPin}
                     title={data.cart.address ? addressLine(data.cart.address) : t('Vælg leveringsadresse', 'Choose a delivery address')}
-                    on={() => go('/address')}
+                    on={() => go('/address?exact=1')}
                   />
                 )}
                 {data.cart.groups.map((g) => (

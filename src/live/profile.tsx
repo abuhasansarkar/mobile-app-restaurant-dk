@@ -17,6 +17,7 @@ import {
   Store,
   UserRound,
 } from 'lucide-react-native';
+import { clearArea, useArea } from '../api/area';
 import { api, identity, isDriver, useSession, type Account } from '../api/client';
 import { useAction, useResource } from '../api/hooks';
 import { push } from '../api/push';
@@ -91,7 +92,8 @@ export function Profile() {
     session = useSession(),
     user = session?.user,
     act = useAction();
-  const cart = useResource(readCart, cartKey);
+  const cart = useResource(readCart, cartKey),
+    area = useArea();
   const inbox = useResource(async () => (user ? (await api.GET('/api/v1/me/notifications')).data!.unread : 0), 'unread');
   useLive(['notification.created'], () => void inbox.reload(true));
   const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ');
@@ -136,6 +138,7 @@ export function Profile() {
                   setMode(false);
                   setCoupons({});
                   await identity.logout();
+                  clearArea();
                 })
               : go('/login')
           }
@@ -146,7 +149,7 @@ export function Profile() {
       <Card>
         <Choice
           icon={MapPin}
-          title={cart.data?.address ? addressLine(cart.data.address) : t('Vælg adresse', 'Choose address')}
+          title={cart.data?.address ? addressLine(cart.data.address) : area ? area.text : t('Vælg adresse', 'Choose address')}
           link
           on={() => go('/address')}
         />

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Clock, Phone, Plus, Star, Users } from 'lucide-react-native';
+import { currentArea } from '../api/area';
 import { api, type Entity } from '../api/client';
 import { addToGroup, type NewLine } from '../api/group';
 import { useAction, useResource } from '../api/hooks';
@@ -22,7 +23,8 @@ type Combo = NonNullable<Menu['combos']>[number];
 
 async function loadShop(slug: string) {
   const { address, groupOrders } = await readCart();
-  const point = address?.location ?? CENTER;
+  const area = address ? null : currentArea();
+  const point = (address ?? area)?.location ?? CENTER;
   const [shop, menu] = await Promise.all([
     api.GET('/api/v1/restaurants/{slug}', { params: { path: { slug }, query: { lat: point.lat, lng: point.lng } } }),
     api.GET('/api/v1/restaurants/{slug}/menu', { params: { path: { slug } } }),
@@ -32,6 +34,7 @@ async function loadShop(slug: string) {
     loyalty: shop.data!.loyalty as Loyalty | null,
     menu: menu.data!,
     hasAddress: !!address,
+    area,
     sharing: groupOrders.find((g) => g.restaurantId === shop.data!.id),
   };
 }
@@ -158,13 +161,13 @@ export function Restaurant() {
             </>
           }
         >
-          {({ shop, loyalty, menu, hasAddress, sharing }) => {
+          {({ shop, loyalty, menu, hasAddress, area, sharing }) => {
             const now = pickup ? shop.status.pickup : shop.status.delivery,
               open = !!now?.open && shop.status.state === 'open',
               d = shop.eligibility?.delivery,
               p = shop.eligibility?.pickup,
               offered = pickup ? shop.pickupEnabled : shop.deliveryEnabled,
-              outside = !pickup && hasAddress && d?.reason === 'OUT_OF_AREA';
+              outside = !pickup && (hasAddress || !!area) && d?.reason === 'OUT_OF_AREA';
             const dish = (item: Dish) => (
               <DishCard
                 key={item.id}
@@ -239,9 +242,17 @@ export function Restaurant() {
                         ? pickup
                           ? t('Restauranten tilbyder ikke afhentning.', 'This restaurant doesn’t offer pickup.')
                           : t('Restauranten leverer ikke.', 'This restaurant doesn’t deliver.')
-                        : t('Restauranten leverer ikke til din adresse.', 'The restaurant doesn’t deliver to your address.')
+                        : area
+                          ? t(
+                              `Restauranten leverer ikke til midten af ${area.text}. Vælg din adresse for at se, om de leverer til dig.`,
+                              `The restaurant doesn’t deliver to the middle of ${area.text}. Choose your address to see if they deliver to you.`,
+                            )
+                          : t('Restauranten leverer ikke til din adresse.', 'The restaurant doesn’t deliver to your address.')
                     }
                   >
+                    {offered && area && (
+                      <Btn alt title={t('Vælg adresse', 'Choose address')} on={() => go('/address?exact=1')} />
+                    )}
                     {(pickup ? shop.deliveryEnabled : shop.pickupEnabled) && (
                       <Btn
                         alt

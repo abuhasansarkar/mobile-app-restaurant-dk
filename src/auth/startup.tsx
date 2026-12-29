@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState, useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import { restoreArea } from '../api/area';
 import { preview, restore, mergeCart } from '../api/client';
 import { usePush } from '../api/push';
 import { C, T, Btn } from '../ui';
@@ -36,7 +37,7 @@ export function Startup({ children }: { children: ReactNode }) {
       if (!active) return;
       setLang(lang === 'en' ? 1 : 0);
       setWelcomed(intro === 'done');
-      await restore();
+      await Promise.all([restore(), restoreArea()]);
       await mergeCart().catch(() => undefined);
       if (active) change('ready');
     }
