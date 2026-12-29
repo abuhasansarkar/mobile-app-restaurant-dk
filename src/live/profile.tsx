@@ -4,11 +4,13 @@ import { router } from 'expo-router';
 import {
   Bell,
   Bike,
+  Gift,
   Headphones,
   Heart,
   Languages,
   Mail,
   MapPin,
+  Pencil,
   Phone,
   ShieldCheck,
   ShoppingBag,
@@ -113,6 +115,14 @@ export function Profile() {
         {user && !user.phoneVerified && (
           <Choice link icon={Phone} title={t('Bekræft mobilnummer', 'Verify phone')} on={() => go('/phone')} />
         )}
+        {user && (
+          <Choice
+            link
+            icon={Pencil}
+            title={user.pendingEmail ? t('Bekræft din nye e-mail', 'Confirm your new email') : t('Ret navn og e-mail', 'Change name and email')}
+            on={() => go('/details')}
+          />
+        )}
         <ErrorText error={act.error} />
         <Btn
           icon={UserRound}
@@ -142,6 +152,7 @@ export function Profile() {
         />
         <Choice icon={Heart} title={t('Favoritter', 'Favourites')} link on={() => go('/saved')} />
         <Choice icon={ShoppingBag} title={t('Din kurv', 'Your cart')} link on={() => go('/cart')} />
+        <Choice icon={Gift} title={t('Stempelkort', 'Stamp cards')} link on={() => go('/rewards')} />
         {user && (
           <>
             <Choice

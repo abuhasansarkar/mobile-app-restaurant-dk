@@ -1,5 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
-import { View, TextInput, Keyboard, type TextInputProps } from 'react-native';
+import { View, TextInput, Keyboard, Platform, type TextInputProps } from 'react-native';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import * as Crypto from 'expo-crypto';
 import { router, Redirect, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { Image } from 'expo-image';
@@ -84,6 +86,37 @@ async function googleSession(locale: 'da' | 'en') {
   await identity.google(code, verifier);
   return true;
 }
+/** Apple's own sheet on the iPhone. False = the person closed it. */
+async function appleSession(locale: 'da' | 'en') {
+  const nonce = (Crypto.randomUUID() + Crypto.randomUUID()).replaceAll('-', '');
+  let credential: AppleAuthentication.AppleAuthenticationCredential;
+  try {
+    credential = await AppleAuthentication.signInAsync({
+      requestedScopes: [
+        AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+        AppleAuthentication.AppleAuthenticationScope.EMAIL,
+      ],
+      // iOS signs the hash; only our server gets the value behind it.
+      nonce: await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, nonce),
+    });
+  } catch (error) {
+    if ((error as { code?: string }).code === 'ERR_REQUEST_CANCELED') return false;
+    throw new ApiError('APPLE_SIGNIN_FAILED', 400);
+  }
+  if (!credential.identityToken) throw new ApiError('APPLE_SIGNIN_FAILED', 400);
+  await identity.apple(
+    {
+      identityToken: credential.identityToken,
+      nonce,
+      ...(credential.authorizationCode ? { authorizationCode: credential.authorizationCode } : {}),
+      // Apple tells the name the first time only.
+      firstName: credential.fullName?.givenName || null,
+      lastName: credential.fullName?.familyName || null,
+    },
+    locale,
+  );
+  return true;
+}
 export function AuthForm({ initial }: { initial: Step }) {
   const { t, lang } = useApp(),
     session = useSession(),
@@ -100,7 +133,8 @@ export function AuthForm({ initial }: { initial: Step }) {
     [warning, setWarning] = useState(''),
     [seconds, wait] = useState(0),
     [resent, setResent] = useState(false),
-    [google, setGoogle] = useState(false);
+    [google, setGoogle] = useState(false),
+    [apple, setApple] = useState(false);
   useEffect(() => {
     if (!seconds) return;
     const id = setTimeout(() => wait(seconds - 1), 1000);
@@ -110,7 +144,12 @@ export function AuthForm({ initial }: { initial: Step }) {
     if (initial !== 'login' && initial !== 'register') return;
     let live = true;
     identity.providers().then(
-      (p) => live && setGoogle(p.google),
+      async (p) => {
+        if (live) setGoogle(p.google);
+        if (Platform.OS !== 'ios' || !p.appleNative) return;
+        const works = await AppleAuthentication.isAvailableAsync().catch(() => false);
+        if (live) setApple(works);
+      },
       () => undefined,
     );
     return () => {
@@ -455,6 +494,21 @@ export function AuthForm({ initial }: { initial: Step }) {
         on={submit}
         disabled={act.busy}
       />
+      {(login || signup) && apple && (
+        <View style={{ opacity: act.busy ? 0.5 : 1 }} pointerEvents={act.busy ? 'none' : 'auto'}>
+          <AppleAuthentication.AppleAuthenticationButton
+            buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+            cornerRadius={15}
+            style={{ width: '100%', height: 52 }}
+            onPress={() =>
+              void act.run(async () => {
+                if (await appleSession(locale)) await enter();
+              })
+            }
+          />
+        </View>
+      )}
       {(login || signup) && google && (
         <Btn
           alt

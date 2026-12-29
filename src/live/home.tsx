@@ -13,6 +13,7 @@ import { Mode } from '../discovery';
 import { useApp } from '../store';
 import { Btn, C, Card, Choice, go, Head, IconBtn, Page, Pic, Row, T, Tap } from '../ui';
 import { ShopCard, useKroner, type Shop } from './cards';
+import { NewVersion } from './update';
 import { CartButton, EmptyLabel, ErrorText, href, nameOf, Notice, readCart, Result, SignIn, Skeleton } from './common';
 
 type Cuisine = Entity['CuisineListItem'];
@@ -79,7 +80,7 @@ export function Catalog({ search = false }: { search?: boolean }) {
       api.GET('/api/v1/cuisines'),
       api.GET('/api/v1/status').catch(() => null),
     ]);
-    return { cuisines: c.data!.items, maintenance: !!s?.data?.maintenance };
+    return { cuisines: c.data!.items, maintenance: !!s?.data?.maintenance, app: s?.data?.app };
   }, 'extras');
   const load = async (cursor?: string) => {
     const address = await whereTo(user);
@@ -281,6 +282,7 @@ export function Catalog({ search = false }: { search?: boolean }) {
           })}
         </ScrollView>
       )}
+      {!search && <NewVersion app={extras.data?.app} />}
       {extras.data?.maintenance && (
         <Notice
           text={t(

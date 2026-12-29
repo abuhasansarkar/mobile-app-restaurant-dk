@@ -4,7 +4,9 @@ import { appPath } from '../src/logic/links.ts';
 import { chooseMethod, effectiveMethod, paymentOutcome, safePaymentUrl } from '../src/logic/payment.ts';
 import { comboChoices, comboPrice, comboReady, initialPicks, setPick } from '../src/logic/combo.ts';
 import { cashIn, cashResult, nextStep, parseKroner, sortTasks, waitsForKitchen } from '../src/logic/driver.ts';
-import { canCancel, ORDER_STATUS, reportable, statusText, timeline } from '../src/logic/orders.ts';
+import { canCancel, chatVisible, ORDER_STATUS, reportable, statusText, timeline } from '../src/logic/orders.ts';
+import { handoversFor, needsProof, proofOf } from '../src/logic/handover.ts';
+import { storeLink, versionState } from '../src/logic/version.ts';
 import { clock, dayKey, eta } from '../src/logic/time.ts';
 
 const id = '01a2b1ab-f024-76d1-b56b-e0229a1d0edf';
@@ -19,6 +21,41 @@ test('links open only known screens', () => {
   assert.equal(appPath('https://evil.test/admin/users'), '/');
   assert.equal(appPath('restaurantdk://'), '/');
   assert.equal(appPath('/orders'), '/orders');
+  assert.equal(appPath('https://restaurant.starpay.dk/en/group/Ab-c_123456789'), '/group?token=Ab-c_123456789');
+  assert.equal(appPath('restaurantdk://group?token=Ab-c_123456789'), '/group?token=Ab-c_123456789');
+  assert.equal(appPath('/group/a b'), '/');
+  assert.equal(appPath('/group'), '/');
+  assert.equal(appPath('/account/rewards'), '/rewards');
+});
+test('hand-over proof', () => {
+  const task = (pinRequired, pinLocked = false, minAge = null) => ({ pinRequired, pinLocked, order: { minAge } });
+  const state = (over = {}) => ({ pin: '', withoutPin: false, handover: null, idChecked: false, ...over });
+  assert.equal(needsProof(task(false)), false);
+  assert.deepEqual(proofOf(task(false), state()), {});
+  assert.equal(proofOf(task(true), state({ pin: '12' })), null);
+  assert.deepEqual(proofOf(task(true), state({ pin: '0123' })), { pin: '0123' });
+  assert.equal(proofOf(task(true), state({ pin: '0123', withoutPin: true })), null);
+  assert.deepEqual(proofOf(task(true), state({ withoutPin: true, handover: 'left_at_door' })), { handover: 'left_at_door' });
+  // Locked after too many tries: only a reason counts, also when a code is still typed.
+  assert.equal(proofOf(task(true, true), state({ pin: '0123' })), null);
+  // Alcohol is never left at the door, and needs the ID check.
+  assert.deepEqual(handoversFor(18), ['handed_to_other', 'customer_no_pin']);
+  assert.equal(proofOf(task(true, false, 18), state({ withoutPin: true, handover: 'left_at_door', idChecked: true })), null);
+  assert.equal(proofOf(task(true, false, 18), state({ pin: '0123' })), null);
+  assert.deepEqual(proofOf(task(false, false, 16), state({ idChecked: true })), { idChecked: true });
+});
+test('minimum app version', () => {
+  const app = (minBuild, latestBuild = 0) => ({ minBuild, latestBuild, storeUrl: null });
+  assert.equal(versionState('9', app(10)), 'blocked');
+  assert.equal(versionState('10', app(10, 12)), 'newer');
+  assert.equal(versionState('12', app(10, 12)), 'ok');
+  assert.equal(versionState('1', app(0)), 'ok');
+  assert.equal(versionState(null, app(10)), 'ok');
+  assert.equal(versionState('1.0.0', app(10)), 'ok');
+  assert.equal(versionState('9', undefined), 'ok');
+  assert.equal(storeLink('https://play.google.com/store/apps/details?id=x'), 'https://play.google.com/store/apps/details?id=x');
+  assert.equal(storeLink('https://evil.test/play.google.com/'), null);
+  assert.equal(storeLink(null), null);
 });
 test('payment outcome', () => {
   const o = (paymentStatus, orderStatus = 'awaiting_payment') => ({ paymentStatus, orderStatus, paymentMethod: 'online_card' });
@@ -75,6 +112,12 @@ test('order timeline', () => {
   assert.equal(timeline({ status: 'rejected', fulfilment: 'delivery' }).index, -1);
   for (const status of Object.keys(ORDER_STATUS)) assert.ok(statusText({ status, fulfilment: 'delivery' })[1]);
   assert.equal(canCancel('accepted'), false);
+  const now = Date.parse('2026-01-10T00:00:00Z');
+  assert.equal(chatVisible({ status: 'awaiting_payment', createdAt: '2026-01-09T23:00:00Z' }, now), false);
+  assert.equal(chatVisible({ status: 'preparing', createdAt: '2026-01-01T00:00:00Z' }, now), true);
+  assert.equal(chatVisible({ status: 'delivered', createdAt: '2026-01-09T00:00:00Z' }, now), true);
+  assert.equal(chatVisible({ status: 'delivered', createdAt: '2026-01-01T00:00:00Z' }, now), false);
+  assert.equal(chatVisible({ status: 'delivered', createdAt: '2026-01-01T00:00:00Z', unreadMessages: 1 }, now), true);
   assert.equal(reportable({ status: 'delivered', createdAt: '2026-01-01T00:00:00Z' }, Date.parse('2026-02-01T00:00:00Z')), false);
 });
 test('Danish time in winter and summer', () => {

@@ -4,6 +4,7 @@ import { useFonts } from 'expo-font';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import { Startup } from '../auth/startup';
+import { UpdateGate } from '../live/update';
 import { Store } from '../store';
 export default function Layout() {
   const [loaded, error] = useFonts({
@@ -24,13 +25,15 @@ export default function Layout() {
         <StatusBar style="dark" />
         <View style={{ flex: 1, backgroundColor: '#eee5db' }}>
           <View style={{ width: '100%', alignSelf: 'center', maxWidth: 560, flex: 1 }}>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                animation: reduce ? 'none' : 'slide_from_right',
-                contentStyle: { backgroundColor: '#fbf6f1' },
-              }}
-            />
+            <UpdateGate>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  animation: reduce ? 'none' : 'slide_from_right',
+                  contentStyle: { backgroundColor: '#fbf6f1' },
+                }}
+              />
+            </UpdateGate>
           </View>
         </View>
       </Startup>

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Clock, CreditCard, MapPin, Smartphone, Wallet } from 'lucide-react-native';
+import { Clock, CreditCard, Lock, MapPin, Smartphone, Wallet } from 'lucide-react-native';
 import { api, ApiError, identity, isOffline, message, site, useGuest, useSession } from '../api/client';
 import { clearAttempt, prepareAttempt, readAttempt, recoverAttempt, rememberGuestOrder } from '../api/attempt';
 import { useAction, useResource } from '../api/hooks';
@@ -16,6 +16,7 @@ import {
   addressLine,
   EmptyLabel,
   ErrorText,
+  ForName,
   lineDetails,
   nameOf,
   Notice,
@@ -25,6 +26,7 @@ import {
   type CartGroup,
 } from './common';
 import { PhoneCheck } from './phone';
+import { RewardPick } from './rewards';
 
 const readQuote = async (groups: CartGroup[], coupons: Record<string, string>) =>
   (
@@ -50,6 +52,7 @@ export function Checkout() {
     [name, setName] = useState<string | null>(null),
     [note, setNote] = useState<string | null>(null),
     [methods, setMethods] = useState<Record<string, Method | undefined>>({}),
+    [adult, setAdult] = useState(false),
     [done, setDone] = useState(false),
     recovered = useRef(false);
 
@@ -106,6 +109,8 @@ export function Checkout() {
   const allowed = Object.fromEntries((quote?.groups ?? []).map((g) => [g.restaurant.id, g.paymentMethods as Method[]]));
   const methodOf = (id: string) => effectiveMethod(methods[id], allowed[id] ?? []);
   const online = (quote?.groups ?? []).filter((g) => isOnline(methodOf(g.restaurant.id))).length;
+  // The strictest age limit of everything in the cart.
+  const minAge = Math.max(0, ...(quote?.groups ?? []).map((g) => g.minAge ?? 0));
   const reason = state.data?.maintenance
     ? t('Lukket for nye ordrer lige nu', 'Not taking orders right now')
     : delivery && !cart?.address
@@ -114,7 +119,9 @@ export function Checkout() {
         ? t('Skriv dit navn', 'Enter your name')
         : !phone
           ? t('Bekræft dit mobilnummer', 'Verify your number')
-          : null;
+          : minAge && !adult
+            ? t('Bekræft din alder', 'Confirm your age')
+            : null;
 
   const place = () =>
     act.run(async () => {
@@ -122,6 +129,7 @@ export function Checkout() {
       const body = {
         contact: { name: contact },
         locale: lang ? ('en' as const) : ('da' as const),
+        ...(minAge ? { ageConfirmed: adult } : {}),
         groups: quote.groups.map((q) => {
           const g = cart.groups.find((x) => x.restaurant.id === q.restaurant.id)!;
           return {
@@ -290,6 +298,23 @@ export function Checkout() {
                   {t('Hver restaurant betales separat.', 'Each restaurant is paid separately.')}
                 </T>
               )}
+              {minAge > 0 && (
+                <Card>
+                  <Choice title={t(`Jeg er fyldt ${minAge} år`, `I am ${minAge} or older`)} selected={adult} on={() => setAdult(!adult)} />
+                  <T size={13} color={C.muted}>
+                    {t(
+                      'Den, der modtager ordren, skal vise gyldigt ID. Ellers bliver varerne ikke udleveret.',
+                      'The person receiving the order must show valid ID. Otherwise the items are not handed over.',
+                    )}
+                  </T>
+                </Card>
+              )}
+              {data.cart.groupOrders
+                .filter((g) => g.status === 'open' && data.quote!.groups.some((q) => q.restaurant.id === g.restaurantId))
+                .map((g) => (
+                  <OpenGroup key={g.restaurantId} restaurantId={g.restaurantId} changed={() => state.reload(true)} />
+                ))}
+              <RewardPick restaurants={data.quote.groups.map((g) => g.restaurant.id)} />
               {data.quote.groups.map((g) => (
                 <Bill key={g.restaurant.id} group={g} cart={data.cart.groups.find((x) => x.restaurant.id === g.restaurant.id)} />
               ))}
@@ -308,6 +333,31 @@ export function Checkout() {
         }
       </Result>
     </Page>
+  );
+}
+/** Others can still change the cart of an open group order; closing it keeps the total still. */
+function OpenGroup({ restaurantId, changed }: { restaurantId: string; changed: () => Promise<void> }) {
+  const { t } = useApp(),
+    act = useAction();
+  return (
+    <Notice text={t('Andre kan stadig tilføje mad til denne ordre.', 'Others can still add food to this order.')}>
+      <ErrorText error={act.error} />
+      <Btn
+        alt
+        busy={act.busy}
+        icon={Lock}
+        title={t('Luk listen', 'Close the list')}
+        on={() =>
+          void act.run(async () => {
+            await api.PATCH('/api/v1/cart/restaurants/{restaurantId}/group', {
+              params: { path: { restaurantId } },
+              body: { status: 'locked' },
+            });
+            await changed();
+          })
+        }
+      />
+    </Notice>
   );
 }
 function Bill({ group: g, cart }: { group: Quote['groups'][number]; cart?: CartGroup }) {
@@ -339,6 +389,7 @@ function Bill({ group: g, cart }: { group: Quote['groups'][number]; cart?: CartG
             {image ? <Pic src={{ uri: image.thumb.webp }} h={60} w={60} /> : null}
             <View style={{ flex: 1, gap: 4 }}>
               <Split name={l.qty + ' × ' + nameOf(l, lang)} value={money(l.lineTotalOre)} />
+              <ForName name={cart?.lines.find((x) => x.id === l.lineId)?.forName} />
               {details ? (
                 <T size={12} color={C.muted}>
                   {details}

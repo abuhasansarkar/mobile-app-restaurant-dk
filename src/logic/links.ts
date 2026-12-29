@@ -22,6 +22,12 @@ export function appPath(input: string | null | undefined): string {
   if (path === '/delivery') return '/driver';
   const shop = /^\/r\/([a-z0-9-]{1,120})$/.exec(path);
   if (shop) return `/restaurant?slug=${shop[1]}`;
+  const group = /^\/group\/([\w-]{8,128})$/.exec(path);
+  if (group) return `/group?token=${group[1]}`;
+  if (path === '/group') {
+    const token = clean(params.get('token'));
+    return token ? `/group?token=${token}` : '/';
+  }
   if (path === '/reset' || path === '/verify') {
     const token = clean(params.get('token'));
     return token ? `${path}?token=${token}` : path === '/reset' ? '/login' : '/verify';
@@ -37,9 +43,10 @@ export function appPath(input: string | null | undefined): string {
     return slug ? `${path}?slug=${slug}` : '/';
   }
   if (path === '/account/orders') return '/orders';
+  if (path === '/account/rewards') return '/rewards';
   if (path === '/account/privacy') return '/privacy';
   if (path === '/restaurants') return '/';
-  return ['/search', '/orders', '/account', '/cart', '/login', '/register', '/driver', '/privacy', '/inbox'].includes(path)
+  return ['/search', '/orders', '/account', '/cart', '/login', '/register', '/driver', '/privacy', '/inbox', '/rewards'].includes(path)
     ? path
     : '/';
 }

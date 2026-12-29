@@ -72,6 +72,12 @@ export function statusText(order: { status: string; fulfilment: string }): Text 
 /** Cancelling is free until the restaurant accepts. */
 export const canCancel = (status: string) => status === 'placed';
 
+/** F38: messages stay open for a day after the order ended, so new ones may still come in. */
+const CHAT_DAYS = 2;
+export const chatVisible = (o: { status: string; createdAt: string; unreadMessages?: number }, now = Date.now()) =>
+  !['awaiting_payment', 'payment_expired'].includes(o.status) &&
+  (!isFinal(o.status) || now - Date.parse(o.createdAt) < CHAT_DAYS * 86_400_000 || (o.unreadMessages ?? 0) > 0);
+
 export const REPORT_DAYS = 14;
 export const reportable = (order: { status: string; createdAt: string }, now = Date.now()) =>
   order.status !== 'placed' &&

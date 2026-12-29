@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ArrowRight, Check, CreditCard, Navigation, Phone, ShoppingBag } from 'lucide-react-native';
+import { ArrowRight, Check, CreditCard, MessageCircle, Navigation, Phone, ShoppingBag } from 'lucide-react-native';
 import { api, useGuest, useSession } from '../api/client';
 import { guestOrders } from '../api/attempt';
 import { useAction, useResource } from '../api/hooks';
 import { useLive } from '../api/realtime';
-import { canCancel, isDone, isFinal, METHOD, PAYMENT_STATUS, statusText, timeline } from '../logic/orders';
+import { canCancel, chatVisible, isDone, isFinal, METHOD, PAYMENT_STATUS, statusText, timeline } from '../logic/orders';
 import { isOnline } from '../logic/payment';
 import { clock, dateTime, day, eta } from '../logic/time';
 import { useApp } from '../store';
 import { Btn, C, Card, Choice, go, Head, Page, Pic, Row, Split, T, Tag, Tap } from '../ui';
 import { useCover, type Shop } from './cards';
-import { addressLine, Confirm, EmptyLabel, ErrorText, lineDetails, nameOf, Notice, openOrder, Result, SignIn, Skeleton } from './common';
+import { addressLine, Confirm, EmptyLabel, ErrorText, ForName, lineDetails, nameOf, Notice, openOrder, Result, SignIn, Skeleton } from './common';
 import { PinMap } from './map';
 
 export const readCheckout = async (checkoutId: string) =>
@@ -129,8 +129,8 @@ export function Tracking() {
     guest = useGuest(),
     state = useResource(() => readCheckout(id), 'checkout-view/' + id, 30000);
   const c = state.data;
-  const active = !c || c.orders.some((o) => !isFinal(o.status));
-  useLive(['order.updated'], () => void state.reload(true), 'checkout:' + id, active);
+  const active = !c || c.orders.some((o) => !isFinal(o.status) || chatVisible(o));
+  useLive(['order.updated', 'order.message'], () => void state.reload(true), 'checkout:' + id, active);
   const status = (state.error as { status?: number } | undefined)?.status;
   if (!c && (status === 404 || status === 401 || (!user && !guest)))
     return (
@@ -248,11 +248,42 @@ function OrderCard({ order: o, many, checkoutId, changed }: { order: Order; many
             ))}
           </>
         )}
+        {o.deliveryPin && !final && o.status !== 'awaiting_payment' ? (
+          <View accessible style={{ backgroundColor: '#fff3ea', borderRadius: 14, padding: 14, gap: 4 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <T b style={{ flex: 1 }}>
+                {t('Din kode til buddet', 'Your code for the courier')}
+              </T>
+              <T b size={30} style={{ letterSpacing: 6, flexShrink: 0 }}>
+                {o.deliveryPin}
+              </T>
+            </Row>
+            <T size={13} color={C.muted}>
+              {t(
+                'Vis eller sig koden, når du har fået maden. Giv den ikke til andre.',
+                'Show or say the code once you have your food. Don’t give it to anyone else.',
+              )}
+            </T>
+          </View>
+        ) : null}
+        {o.minAge && !final ? (
+          <Notice text={t(`Aldersgrænse ${o.minAge} år. Vis gyldigt ID, når du får maden.`, `Age limit ${o.minAge}. Show valid ID when you receive the food.`)} />
+        ) : null}
+        <Changes order={o} />
+        {chatVisible(o) && (
+          <Btn
+            alt={!o.unreadMessages}
+            icon={MessageCircle}
+            title={t('Skriv til restauranten', 'Message the restaurant') + (o.unreadMessages ? ` · ${o.unreadMessages} ${t('nye', 'new')}` : '')}
+            on={() => router.push({ pathname: '/chat', params: { id: checkoutId, order: o.id, name: o.restaurant.name } })}
+          />
+        )}
         {o.items.map((l) => {
           const details = lineDetails(l, lang);
           return (
             <View key={l.id}>
               <Split name={l.qty + ' × ' + nameOf(l, lang)} value={money(l.lineTotalOre)} />
+              <ForName name={l.forName} />
               {details ? (
                 <T size={12} color={C.muted}>
                   {details}
@@ -341,6 +372,38 @@ function OrderCard({ order: o, many, checkoutId, changed }: { order: Order; many
         on={() => router.push({ pathname: '/support', params: { id: checkoutId, order: o.id } })}
       />
     </>
+  );
+}
+/** F34: what the restaurant took off, lowered or replaced, and what the customer saves. */
+function Changes({ order: o }: { order: Order }) {
+  const { t, lang, money } = useApp();
+  if (!o.changes.length) return null;
+  const online = !!o.payment && isOnline(o.payment.method),
+    saved = o.changes.reduce((n, c) => n + (online ? c.refundOre : c.amountOre), 0);
+  return (
+    <Notice title={t('Restauranten har ændret din ordre', 'The restaurant changed your order')}>
+      {o.changes.flatMap((c) =>
+        c.lines.map((l, i) => {
+          const item = nameOf(l, lang);
+          return (
+            <T key={c.id + i} size={14}>
+              {l.kind === 'replaced' && l.replacement
+                ? t(`${item} er byttet til ${nameOf(l.replacement, lang)}`, `${item} was replaced by ${nameOf(l.replacement, lang)}`)
+                : l.kind === 'reduced'
+                  ? t(`${item}: ${l.qtyAfter} i stedet for ${l.qtyBefore}`, `${item}: ${l.qtyAfter} instead of ${l.qtyBefore}`)
+                  : t(`${item} er fjernet`, `${item} was removed`)}
+            </T>
+          );
+        }),
+      )}
+      {saved > 0 && (
+        <T b size={14}>
+          {online
+            ? t(`${money(saved)} føres tilbage til dit kort.`, `${money(saved)} goes back to your card.`)
+            : t(`Du betaler ${money(saved)} mindre.`, `You pay ${money(saved)} less.`)}
+        </T>
+      )}
+    </Notice>
   );
 }
 /** Shown only while the driver shares a fresh position; an old one disappears after 90 seconds. */

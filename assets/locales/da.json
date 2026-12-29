@@ -1,5 +1,6 @@
 {
   "ios": {
-    "NSLocationWhenInUseUsageDescription": "Restaurant DK bruger din placering til at finde din adresse, og til at vise kunden hvor buddet er under en levering."
+    "NSLocationWhenInUseUsageDescription": "Restaurant DK bruger din placering til at finde din adresse, og til at vise kunden hvor buddet er under en levering.",
+    "NSPhotoLibraryUsageDescription": "Restaurant DK bruger de billeder, du vælger, når du rapporterer et problem med en ordre."
   }
 }

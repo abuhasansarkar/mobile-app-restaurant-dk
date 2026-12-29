@@ -1,14 +1,15 @@
-import { useState } from 'react';
-import { Linking } from 'react-native';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Linking, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { CircleHelp, Phone, Star } from 'lucide-react-native';
-import { api, site, useSession } from '../api/client';
+import { CircleHelp, ImagePlus, Phone, Star, X } from 'lucide-react-native';
+import { api, message, site, useSession } from '../api/client';
 import { useAction, useResource } from '../api/hooks';
+import { PHOTOS_MAX, pickPhotos, uploadComplaintPhoto } from '../api/photos';
 import { isDone, reportable } from '../logic/orders';
 import { dateTime } from '../logic/time';
 import { useApp } from '../store';
-import { Btn, C, Card, Chip, Choice, Field, go, Head, Page, Row, T, Tag, Tap } from '../ui';
+import { Btn, C, Card, Chip, Choice, Field, go, Head, IconBtn, Page, Pic, Row, T, Tag, Tap } from '../ui';
 import { EmptyLabel, ErrorText, Notice, Result, Skeleton } from './common';
 import { readCheckout } from './orders';
 
@@ -181,10 +182,84 @@ function Review({ orderId, done }: { orderId: string; done: () => Promise<void> 
     </Card>
   );
 }
+type Photo = { key: number; uri: string; state: 'sending' | 'done' | 'failed'; id?: string; error?: unknown };
+/** F32: up to three photos. Each is sent at once, so sending the report itself is quick. */
+function Photos({
+  orderId,
+  photos,
+  change,
+}: {
+  orderId: string;
+  photos: Photo[];
+  change: (update: (old: Photo[]) => Photo[]) => void;
+}) {
+  const { t } = useApp(),
+    act = useAction(),
+    next = useRef(0),
+    room = PHOTOS_MAX - photos.length;
+  const add = () =>
+    void act.run(async () => {
+      const picked = (await pickPhotos(room)).map((asset) => ({ asset, key: next.current++ }));
+      change((old) => [...old, ...picked.map(({ asset, key }) => ({ key, uri: asset.uri, state: 'sending' as const }))]);
+      for (const { asset, key } of picked) {
+        const patch = (p: Partial<Photo>) => change((old) => old.map((x) => (x.key === key ? { ...x, ...p } : x)));
+        try {
+          patch({ id: await uploadComplaintPhoto(orderId, asset), state: 'done' });
+        } catch (error) {
+          patch({ state: 'failed', error });
+        }
+      }
+    });
+  return (
+    <View style={{ gap: 10 }}>
+      <T b size={14}>
+        {t('Billeder (valgfri)', 'Photos (optional)')}
+      </T>
+      {photos.length > 0 && (
+        <Row style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          {photos.map((p, i) => (
+            <View key={p.key} style={{ width: 96, gap: 4 }}>
+              <View style={{ opacity: p.state === 'done' ? 1 : 0.5 }}>
+                <Pic src={{ uri: p.uri }} h={96} w={96} />
+              </View>
+              {p.state === 'sending' && (
+                <View
+                  accessible
+                  accessibilityLabel={t('Sender billedet…', 'Sending the photo…')}
+                  style={{ position: 'absolute', top: 38, left: 38 }}
+                >
+                  <ActivityIndicator color={C.accent} />
+                </View>
+              )}
+              <View style={{ position: 'absolute', top: 2, right: 2 }}>
+                <IconBtn
+                  icon={X}
+                  label={t(`Fjern billede ${i + 1}`, `Remove photo ${i + 1}`)}
+                  on={() => change((old) => old.filter((x) => x.key !== p.key))}
+                />
+              </View>
+              {p.error ? (
+                <T size={12} color={C.red}>
+                  {message(p.error, t)}
+                </T>
+              ) : null}
+            </View>
+          ))}
+        </Row>
+      )}
+      <ErrorText error={act.error} />
+      {room > 0 && <Btn alt icon={ImagePlus} busy={act.busy} title={t('Tilføj billede', 'Add photo')} on={add} />}
+      <T size={13} color={C.muted}>
+        {t('Højst 3 billeder. Kun vores support kan se dem.', 'At most 3 photos. Only our support can see them.')}
+      </T>
+    </View>
+  );
+}
 function Report({ orderId, done }: { orderId: string; done: () => Promise<void> }) {
   const { t } = useApp(),
     act = useAction(),
     [open, setOpen] = useState(false),
+    [photos, setPhotos] = useState<Photo[]>([]),
     [category, setCategory] = useState<Category | null>(null),
     [text, setText] = useState('');
   const short = text.trim().length < 10;
@@ -202,16 +277,17 @@ function Report({ orderId, done }: { orderId: string; done: () => Promise<void> 
           <T size={13} color={C.muted}>
             {t('Skriv mindst 10 tegn. Vi svarer på e-mail eller SMS.', 'Write at least 10 characters. We reply by email or text.')}
           </T>
+          <Photos orderId={orderId} photos={photos} change={setPhotos} />
           <ErrorText error={act.error} />
           <Btn
             title={t('Send', 'Send')}
-            disabled={!category || short}
+            disabled={!category || short || photos.some((p) => p.state === 'sending')}
             busy={act.busy}
             on={() =>
               void act.run(async () => {
                 await api.POST('/api/v1/orders/{orderId}/complaints', {
                   params: { path: { orderId } },
-                  body: { category: category!, message: text.trim() },
+                  body: { category: category!, message: text.trim(), photoIds: photos.flatMap((p) => (p.id ? [p.id] : [])) },
                 });
                 await done();
               })

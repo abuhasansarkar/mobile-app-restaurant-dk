@@ -10,6 +10,7 @@
     "ios": {
       "bundleIdentifier": "dk.starpay.restaurant",
       "supportsTablet": true,
+      "usesAppleSignIn": true,
       "associatedDomains": ["applinks:restaurant.starpay.dk"],
       "config": {
         "usesNonExemptEncryption": false
@@ -34,6 +35,8 @@
           "data": [
             { "scheme": "https", "host": "restaurant.starpay.dk", "pathPrefix": "/orders/" },
             { "scheme": "https", "host": "restaurant.starpay.dk", "pathPrefix": "/en/orders/" },
+            { "scheme": "https", "host": "restaurant.starpay.dk", "pathPrefix": "/group/" },
+            { "scheme": "https", "host": "restaurant.starpay.dk", "pathPrefix": "/en/group/" },
             { "scheme": "https", "host": "restaurant.starpay.dk", "path": "/verify" },
             { "scheme": "https", "host": "restaurant.starpay.dk", "path": "/en/verify" },
             { "scheme": "https", "host": "restaurant.starpay.dk", "path": "/reset" },
@@ -62,6 +65,15 @@
         }
       ],
       "expo-secure-store",
+      "expo-apple-authentication",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Restaurant DK bruger de billeder, du vælger, når du rapporterer et problem med en ordre.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-location",
         {

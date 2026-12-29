@@ -44,6 +44,16 @@ export function lineDetails(
     .filter(Boolean)
     .join(' · ');
 }
+/** On a line of a group order: whose food it is. */
+export function ForName({ name }: { name: string | null | undefined }) {
+  const { t } = useApp();
+  return name ? (
+    <T size={13} b color={C.accent}>
+      {t('Til ', 'For ')}
+      {name}
+    </T>
+  ) : null;
+}
 export function ErrorText({ error }: { error: unknown }) {
   const { t } = useApp();
   return error ? <Notice bad text={message(error, t)} /> : null;

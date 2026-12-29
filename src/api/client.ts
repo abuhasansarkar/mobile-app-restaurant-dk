@@ -212,6 +212,32 @@ export const identity = {
     const r = await publicApi.POST('/api/v1/mobile/auth/google/exchange', { ...header, body: { code, verifier } });
     await accept(r.data!, version);
   },
+  /** Sign in with Apple on the iPhone: iOS signs the nonce's SHA-256, the server checks the raw value. */
+  async apple(
+    proof: { identityToken: string; nonce: string; authorizationCode?: string; firstName?: string | null; lastName?: string | null },
+    locale: 'da' | 'en',
+  ) {
+    const version = ++epoch;
+    const r = await publicApi.POST('/api/v1/mobile/auth/apple', { ...header, body: { ...proof, locale } });
+    await accept(r.data!, version);
+  },
+  async rename(firstName: string, lastName: string) {
+    const { data } = await api.PATCH('/api/v1/me/profile', { body: { firstName, lastName } });
+    if (data) publish(data);
+  },
+  /** The new address counts once the code sent to it is entered. */
+  async changeEmail(email: string, password: string) {
+    await api.POST('/api/v1/me/email/change', { body: { email, password } });
+    await identity.sync();
+  },
+  async confirmEmail(code: string) {
+    const { data } = await api.POST('/api/v1/me/email/confirm', { body: { code } });
+    if (data) publish(data);
+  },
+  async cancelEmail() {
+    await api.DELETE('/api/v1/me/email/change');
+    await identity.sync();
+  },
   register: (email: string, password: string, firstName: string, lastName: string, locale: 'da' | 'en') =>
     publicApi.POST('/api/v1/auth/register', { body: { email, password, firstName, lastName, locale } }),
   verify: (email: string, code: string) =>

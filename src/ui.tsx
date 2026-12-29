@@ -32,7 +32,7 @@ import {
   ChevronRight,
   type LucideIcon,
 } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { useApp } from './store';
 import { sum } from './model';
 export const C = {
@@ -456,6 +456,7 @@ export function Page({
   cart = false,
   footer,
   refresh,
+  toEnd = false,
 }: {
   children: ReactNode;
   tab?: string;
@@ -463,7 +464,10 @@ export function Page({
   footer?: ReactNode;
   /** Pull to refresh. */
   refresh?: () => Promise<unknown>;
+  /** Keeps the newest content at the bottom in view, for a conversation. */
+  toEnd?: boolean;
 }) {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [pulling, pull] = useState(false);
   const { groups, lines, t, money } = useApp();
   const bar =
@@ -488,6 +492,9 @@ export function Page({
       {/* Android draws edge to edge, so the keyboard covers the window there too instead of shrinking it. */}
       <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={{ flex: 1 }}>
         <ScrollView
+          ref={scroll}
+          onContentSizeChange={toEnd ? () => scroll.current?.scrollToEnd({ animated: false }) : undefined}
+          onLayout={toEnd ? () => scroll.current?.scrollToEnd({ animated: false }) : undefined}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           refreshControl={

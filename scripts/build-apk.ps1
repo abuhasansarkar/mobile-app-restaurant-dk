@@ -18,6 +18,9 @@ param(
   [switch]$Test,
   [string]$Abi = 'arm64-v8a,armeabi-v7a',
   [string]$OutDir,
+  # C++ compilers at the same time. Each takes up to 0.5 GB, and one per processor core uses up the memory of
+  # a computer with 16 GB. Raise it on a bigger one.
+  [ValidateRange(1, 64)][int]$Jobs = 3,
   # Short on purpose: native builds break on long Windows paths.
   [string]$WorkDir
 )
@@ -84,7 +87,7 @@ try {
   $android = Join-Path $WorkDir 'android'
   # Same app settings, packages, images and server as last time: keep the native project, only the code is built again.
   $inputs = @('app.json', 'package-lock.json' | ForEach-Object { Join-Path $WorkDir $_ }) + @(Get-ChildItem (Join-Path $WorkDir 'assets') -Recurse -File | ForEach-Object FullName)
-  $key = (@($ApiUrl) + @($inputs | ForEach-Object { (Get-FileHash $_).Hash })) -join ' '
+  $key = (@($ApiUrl, "jobs $Jobs") + @($inputs | ForEach-Object { (Get-FileHash $_).Hash })) -join ' '
   $keyFile = Join-Path $android '.rdk-key'
   $fresh = -not ((Test-Path $keyFile) -and ([IO.File]::ReadAllText($keyFile) -eq $key))
   if ($fresh) {
@@ -100,12 +103,17 @@ try {
       $cmake = @'
 
 subprojects { p ->
-  p.plugins.withId('com.android.library') { p.android.externalNativeBuild.cmake.version = '3.31.6' }
-  p.plugins.withId('com.android.application') { p.android.externalNativeBuild.cmake.version = '3.31.6' }
+  ['com.android.library', 'com.android.application'].each { id ->
+    p.plugins.withId(id) {
+      p.android.externalNativeBuild.cmake.version = '3.31.6'
+      p.android.defaultConfig.externalNativeBuild.cmake.arguments '-DCMAKE_JOB_POOLS=native=JOBS', '-DCMAKE_JOB_POOL_COMPILE=native', '-DCMAKE_JOB_POOL_LINK=native'
+    }
+  }
 }
 
 apply plugin: "expo-root-project"
 '@
+      $cmake = $cmake.Replace('JOBS', "$Jobs")
       $text = [IO.File]::ReadAllText($gradle)
       if (-not $text.Contains('apply plugin: "expo-root-project"')) { throw 'android/build.gradle changed; update this script.' }
       [IO.File]::WriteAllText($gradle, $text.Replace('apply plugin: "expo-root-project"', $cmake), $utf8)
@@ -117,7 +125,7 @@ apply plugin: "expo-root-project"
 
   Set-Location $android
   Invoke-Step "Building the APK ($Abi)" {
-    cmd /c ".\gradlew.bat assembleRelease --no-daemon --max-workers=3 -PreactNativeArchitectures=$Abi -x lintVitalRelease -x lintVitalAnalyzeRelease 2>&1"
+    cmd /c ".\gradlew.bat assembleRelease --no-daemon --max-workers=1 -PreactNativeArchitectures=$Abi -x lintVitalRelease -x lintVitalAnalyzeRelease 2>&1"
   }
 } finally { Pop-Location }
 

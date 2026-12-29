@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowRight, MapPin } from 'lucide-react-native';
 import { api, ApiError, mergeCart, message, useSession } from '../api/client';
+import { GROUP_POLL } from '../api/group';
 import { useAction, useResource } from '../api/hooks';
 import { Mode } from '../discovery';
 import { useApp } from '../store';
@@ -12,6 +13,7 @@ import {
   cartKey,
   EmptyLabel,
   ErrorText,
+  ForName,
   lineDetails,
   nameOf,
   Notice,
@@ -21,6 +23,8 @@ import {
   type Cart as CartData,
   type CartGroup,
 } from './common';
+import { GroupChoice, type HostGroup } from './group';
+import { RewardPick } from './rewards';
 
 type Issue = { code: string; blocking: boolean; missingOre?: number };
 const ISSUES: Record<string, [string, string]> = {
@@ -59,11 +63,13 @@ const LATER = ['ADDRESS_REQUIRED', 'RESTAURANT_CLOSED', 'RESTAURANT_PAUSED', 'SL
 
 function CartCard({
   group: g,
+  sharing,
   discount,
   busy,
   edit,
 }: {
   group: CartGroup;
+  sharing?: HostGroup;
   discount: number;
   busy: boolean;
   edit: (save: () => Promise<{ data?: unknown }>) => void;
@@ -106,6 +112,7 @@ function CartCard({
             {l.image ? <Pic src={{ uri: l.image.thumb.webp }} h={60} w={60} /> : null}
             <View style={{ flex: 1, gap: 6 }}>
               <Split name={nameOf(l, lang)} value={money(l.lineTotalOre)} />
+              <ForName name={l.forName} />
               {details ? (
                 <T size={12} color={C.muted}>
                   {details}
@@ -139,6 +146,7 @@ function CartCard({
           }
         />
       )}
+      <GroupChoice restaurantId={g.restaurant.id} name={g.restaurant.name ?? ''} group={sharing} />
     </Card>
   );
 }
@@ -189,6 +197,7 @@ function Coupon({ cart, applied }: { cart: CartData; applied: Quoted | undefined
           </View>
         );
       })}
+      <RewardPick restaurants={cart.groups.map((g) => g.restaurant.id)} />
       {active.length < cart.groups.length && (
         <>
           <Field
@@ -230,11 +239,15 @@ function Coupon({ cart, applied }: { cart: CartData; applied: Quoted | undefined
 }
 export function Cart() {
   const { merge, skipped } = useLocalSearchParams<{ merge?: string; skipped?: string }>(),
-    state = useResource(readCart, cartKey),
+    [sharing, setSharing] = useState(false),
+    // While others add food to a group order, the cart changes by itself.
+    state = useResource(readCart, cartKey, sharing ? GROUP_POLL : 0),
     act = useAction(),
     session = useSession(),
     { t, money, setCuisine, coupons, setCoupons } = useApp();
   const cart = state.data;
+  const shared = !!cart?.groupOrders.some((g) => g.status === 'open');
+  if (shared !== sharing) setSharing(shared);
   const coded = !!cart?.groups.some((g) => coupons[g.restaurant.id]);
   const applied = useResource(
     async () => (cart && coded ? await quoteWith(cart, (id) => coupons[id]) : []),
@@ -269,6 +282,11 @@ export function Cart() {
           action={t('Find mad', 'Find food')}
           on={() => go('/', undefined, true)}
         />
+        {cart.groupOrders.map((g) => (
+          <Card key={g.restaurantId}>
+            <GroupChoice restaurantId={g.restaurantId} name="" group={g} />
+          </Card>
+        ))}
       </Page>
     );
   const discount = (id: string) => applied.data?.find((q) => q.restaurant.id === id)?.discountOre ?? 0;
@@ -317,7 +335,7 @@ export function Cart() {
           <>
             <ErrorText error={act.error} />
             {c.groups.map((g) => (
-              <CartCard key={g.restaurant.id} group={g} discount={discount(g.restaurant.id)} busy={act.busy} edit={edit} />
+              <CartCard key={g.restaurant.id} group={g} sharing={c.groupOrders.find((x) => x.restaurantId === g.restaurant.id)} discount={discount(g.restaurant.id)} busy={act.busy} edit={edit} />
             ))}
             {delivery && c.address && (
               <Card>

@@ -18,6 +18,14 @@ const MESSAGES: Record<string, Text> = {
     'Choose a less common password without your email name.',
   ],
   TOKEN_INVALID: ['Linket er udløbet eller brugt. Bed om et nyt.', 'The link has expired or was used. Request a new one.'],
+  EMAIL_UNCHANGED: ['Det er allerede din e-mail.', 'This is already your email.'],
+  EMAIL_IN_USE: ['Denne e-mail kan ikke bruges.', 'This email can’t be used.'],
+  PASSWORD_REQUIRED: [
+    'Du har ikke valgt en adgangskode endnu. Vælg “Glemt adgangskode?” ved login, og vælg en først.',
+    'You haven’t chosen a password yet. Use “Forgot your password?” at sign-in and choose one first.',
+  ],
+  ADMIN_ACCOUNT: ['E-mailen på en admin-konto kan ikke ændres her.', 'The email of an admin account can’t be changed here.'],
+  APPLE_SIGNIN_FAILED: ['Login med Apple mislykkedes. Prøv igen.', 'Apple sign-in failed. Try again.'],
   OTP_INVALID: ['Koden er forkert. Prøv igen.', 'That code is incorrect. Try again.'],
   OTP_EXPIRED: ['Koden er udløbet. Bed om en ny.', 'Code expired. Request another one.'],
   PHONE_INVALID: ['Indtast et gyldigt dansk mobilnummer.', 'Enter a valid Danish mobile number.'],
@@ -67,6 +75,30 @@ const MESSAGES: Record<string, Text> = {
   COUPON_CUSTOMER_LIMIT_REACHED: ['Du har allerede brugt koden.', 'You’ve already used this code.'],
   COUPON_NOT_ELIGIBLE: ['Koden gælder ikke for din ordre.', 'The code doesn’t apply to your order.'],
   COUPON_FULFILMENT_NOT_ALLOWED: ['Koden gælder ikke for denne leveringsform.', 'The code doesn’t apply to this fulfilment method.'],
+  PHOTO_NOT_USABLE: ['Billedet kunne ikke sendes. Fjern det, og prøv igen.', 'The photo couldn’t be sent. Remove it and try again.'],
+  FILE_TOO_LARGE: ['Billedet er for stort (højst 10 MB).', 'The photo is too large (at most 10 MB).'],
+  UNSUPPORTED_FORMAT: ['Brug et JPEG-, PNG-, WebP- eller HEIC-billede.', 'Use a JPEG, PNG, WebP or HEIC photo.'],
+  AGE_CONFIRMATION_REQUIRED: [
+    'Bekræft, at du er gammel nok til varerne i kurven.',
+    'Confirm that you’re old enough for the items in your cart.',
+  ],
+  AGE_RESTRICTED: ['Varen har en aldersgrænse og kan kun købes i restauranten.', 'This item has an age limit and can only be bought in the restaurant.'],
+  ORDER_CHAT_CLOSED: ['Beskeder lukker 24 timer efter, at ordren er afsluttet.', 'Messages close 24 hours after the order has ended.'],
+  GROUP_ORDER_NOT_FOUND: ['Fællesordren er bestilt eller afsluttet.', 'The group order has been placed or ended.'],
+  GROUP_ORDER_LOCKED: ['Listen er lukket. Bed værten om at åbne den igen.', 'The list is closed. Ask the host to open it again.'],
+  GROUP_ORDER_FULL: ['Der er ikke plads til flere i fællesordren.', 'The group order is full.'],
+  GROUP_NAME_TAKEN: ['En anden bruger allerede det navn. Vælg et andet.', 'Someone else already uses that name. Choose another.'],
+  GROUP_KEY_INVALID: ['Du er ikke længere med i fællesordren. Vær med igen.', 'You’re no longer in the group order. Join again.'],
+  GROUP_WRONG_RESTAURANT: ['Varen hører til en anden restaurant.', 'This item belongs to another restaurant.'],
+  DELIVERY_PIN_INVALID: [
+    'Koden passer ikke til ordren. Forsøg tilbage: {attemptsLeft}.',
+    'The code doesn’t match the order. Tries left: {attemptsLeft}.',
+  ],
+  DELIVERY_PIN_LOCKED: [
+    'Koden er skrevet forkert for mange gange. Vælg, hvordan maden blev afleveret.',
+    'The code was wrong too many times. Choose how the food was handed over.',
+  ],
+  ID_CHECK_REQUIRED: ['Se gyldigt ID, og sæt kryds, før du afslutter.', 'Check valid ID and tick the box before you finish.'],
   COMPLAINT_ALREADY_OPEN: ['Du har allerede en åben sag om ordren.', 'You already have an open case about this order.'],
   COMPLAINT_WINDOW_CLOSED: ['Det er for længe siden til at rapportere ordren.', 'This order is too old to report.'],
   ORDER_NOT_REPORTABLE: ['Denne ordre kan ikke rapporteres.', 'This order can’t be reported.'],
@@ -102,8 +134,8 @@ export const isOffline = (error: unknown) => !(error instanceof ApiError);
 export function message(error: unknown, t: (da: string, en: string) => string) {
   const e = error instanceof ApiError ? error : new ApiError('NETWORK');
   if (e.status === 429) return t('For mange forsøg. Prøv igen senere.', 'Too many attempts. Try again later.');
-  const text = MESSAGES[e.code];
-  if (text) return t(...text).replace('{max}', String(e.details.max ?? ''));
+  const text = MESSAGES[e.code === 'ITEM_UNAVAILABLE' && e.details.reason === 'AGE_RESTRICTED' ? 'AGE_RESTRICTED' : e.code];
+  if (text) return t(...text).replace(/\{(\w+)\}/g, (_, name: string) => String(e.details[name] ?? ''));
   if (e.status >= 500) return t('Tjenesten svarer ikke lige nu. Prøv igen om lidt.', 'The service isn’t responding. Try again shortly.');
   return t('Handlingen mislykkedes. Prøv igen.', 'Could not complete this action. Try again.');
 }

@@ -9,6 +9,7 @@ import { replaySteps, sendStep, useSteps, type Kind } from '../api/outbox';
 import { currentPosition } from '../api/position';
 import { useLive } from '../api/realtime';
 import { amountDue, cashIn, cashResult, nextStep, parseKroner, sortTasks, waitsForKitchen } from '../logic/driver';
+import { handoversFor, needsProof, PIN_LENGTH, proofOf, type Handover, type Proof } from '../logic/handover';
 import { clock, dateTime } from '../logic/time';
 import { useApp } from '../store';
 import { Btn, C, Card, Chip, Choice, Field, go, Head, Page, Row, Split, T, Tag, Tap } from '../ui';
@@ -44,9 +45,15 @@ const REASONS = {
   wrong_address: ['Forkert adresse', 'Wrong address'],
   refused: ['Afvist', 'Refused'],
   unsafe: ['Ikke sikkert', 'Not safe'],
+  age_not_verified: ['Kunden kunne ikke vise gyldigt ID', 'Customer could not show valid ID'],
   other: ['Andet', 'Other'],
 } satisfies Record<string, [string, string]>;
 type Reason = keyof typeof REASONS;
+const HANDOVER: Record<Handover, [string, string]> = {
+  left_at_door: ['Stillet ved døren efter aftale', 'Left at the door as agreed'],
+  handed_to_other: ['Givet til en anden på adressen', 'Given to someone else at the address'],
+  customer_no_pin: ['Kunden havde ikke koden', 'The customer did not have the code'],
+};
 
 /** Driver screens open only for people a restaurant has made a driver. The server checks every call. */
 function Gate({ tab, children }: { tab?: string; children: ReactNode }) {
@@ -402,6 +409,8 @@ function TaskScreen() {
     queued = useSteps().find((s) => s.taskId === id && s.user === user),
     act = useAction(),
     [failing, setFailing] = useState(false),
+    [proof, setProof] = useState<Proof | null>(null),
+    [tries, retry] = useState(0),
     [pay, setPay] = useState<object | null>(null);
   const state = useResource(
     async () => (await api.GET('/api/v1/delivery/tasks/{taskId}', { params: { path: { taskId: id } } })).data!,
@@ -418,6 +427,10 @@ function TaskScreen() {
       if (!a) return;
       try {
         await sendStep(a.id, a.order.orderNumber, kind, { ...body, version: a.version });
+      } catch (error) {
+        // A wrong code is typed again from the start.
+        if (error instanceof ApiError && error.code.startsWith('DELIVERY_PIN_')) retry(tries + 1);
+        throw error;
       } finally {
         await reload();
       }
@@ -451,7 +464,8 @@ function TaskScreen() {
   const step = a && nextStep(a.status),
     blocked = !!a && waitsForKitchen(a),
     delivering = a?.status === 'out_for_delivery',
-    due = a ? amountDue(a) : 0;
+    due = a ? amountDue(a) : 0,
+    proving = !!a && delivering && needsProof(a);
   return (
     <Page
       refresh={reload}
@@ -474,11 +488,11 @@ function TaskScreen() {
                           ? t('Kør til kunden', 'Head to the customer')
                           : t('Bekræft levering', 'Confirm delivery')
               }
-              disabled={!!queued || blocked || (delivering && due > 0 && !pay)}
+              disabled={!!queued || blocked || (delivering && due > 0 && !pay) || (proving && !proof)}
               on={() =>
                 step
                   ? send(step)
-                  : send('complete', due > 0 ? pay! : { method: 'prepaid', collectedAmountOre: 0 })
+                  : send('complete', { ...(due > 0 ? pay! : { method: 'prepaid', collectedAmountOre: 0 }), ...(proving ? proof! : {}) })
               }
             />
           </>
@@ -493,6 +507,15 @@ function TaskScreen() {
             <Card>
               <Tag text={t(...STAGE[task.status])} ok={task.status !== 'assigned'} />
               <Route task={task} />
+              {task.order.minAge ? (
+                <Notice
+                  title={task.order.minAge + '+'}
+                  text={t(
+                    `Aldersgrænse ${task.order.minAge} år: se gyldigt ID, før du afleverer maden.`,
+                    `Age limit ${task.order.minAge}: check valid ID before you hand over the food.`,
+                  )}
+                />
+              ) : null}
               {task.order.note ? <Notice text={task.order.note} title={t('Besked', 'Note')} /> : null}
               {task.navigation && (
                 <Row>
@@ -531,6 +554,7 @@ function TaskScreen() {
               !queued &&
               (failing ? (
                 <Fail
+                  minAge={task.order.minAge}
                   phone={task.customer.phone}
                   busy={act.busy}
                   error={act.error}
@@ -539,6 +563,7 @@ function TaskScreen() {
                 />
               ) : (
                 <>
+                  {proving && <HandOver key={tries} task={task} change={setProof} />}
                   {due > 0 ? <Collect due={due} change={setPay} /> : <Tag text={t('Allerede betalt', 'Already paid')} ok />}
                   <Tap on={() => setFailing(true)}>
                     <T b color={C.red}>
@@ -551,6 +576,78 @@ function TaskScreen() {
         )}
       </Result>
     </Page>
+  );
+}
+/** F33/F37: the customer's code (or how the food was handed over without it) and the ID check. */
+function HandOver({ task, change }: { task: Task; change: (proof: Proof | null) => void }) {
+  const { t } = useApp(),
+    [pin, setPin] = useState(''),
+    [noPin, setNoPin] = useState(false),
+    [handover, setHandover] = useState<Handover | null>(null),
+    [idChecked, setChecked] = useState(false);
+  const minAge = task.order.minAge,
+    withoutPin = noPin || task.pinLocked,
+    key = JSON.stringify(proofOf(task, { pin, withoutPin, handover, idChecked }));
+  useEffect(() => {
+    change(JSON.parse(key) as Proof | null);
+  }, [key, change]);
+  return (
+    <Card>
+      {task.pinRequired && (
+        <>
+          <T b size={18}>
+            {withoutPin ? t('Levering uden kode', 'Delivery without a code') : t('Kundens kode', 'The customer’s code')}
+          </T>
+          <T color={C.muted}>
+            {task.pinLocked
+              ? t(
+                  'Koden er skrevet forkert for mange gange. Vælg, hvordan maden blev afleveret.',
+                  'The code was wrong too many times. Choose how the food was handed over.',
+                )
+              : withoutPin
+                ? t('Hvordan blev maden afleveret?', 'How was the food handed over?')
+                : t('Bed kunden om den 4-cifrede kode fra ordresiden.', 'Ask the customer for the 4-digit code on their order page.')}
+          </T>
+          {withoutPin ? (
+            handoversFor(minAge).map((h) => (
+              <Choice key={h} title={t(...HANDOVER[h])} selected={handover === h} on={() => setHandover(h)} />
+            ))
+          ) : (
+            <Field
+              title={t('4-cifret kode', '4-digit code')}
+              placeholder="0000"
+              keyboardType="number-pad"
+              autoComplete="off"
+              value={pin}
+              onChangeText={(v) => setPin(v.replace(/\D/g, '').slice(0, PIN_LENGTH))}
+              maxLength={PIN_LENGTH}
+            />
+          )}
+          {!task.pinLocked && (
+            <Tap on={() => setNoPin(!noPin)}>
+              <T b color={C.accent}>
+                {noPin ? t('Skriv koden i stedet', 'Enter the code instead') : t('Kunden har ikke koden', 'The customer doesn’t have the code')}
+              </T>
+            </Tap>
+          )}
+        </>
+      )}
+      {minAge ? (
+        <>
+          <Choice
+            title={t(`Jeg har set gyldigt ID (mindst ${minAge} år)`, `I have seen valid ID (at least ${minAge})`)}
+            selected={idChecked}
+            on={() => setChecked(!idChecked)}
+          />
+          <T size={13} color={C.muted}>
+            {t(
+              'Ingen gyldigt ID? Aflevér ikke maden, og meld leveringen mislykket.',
+              'No valid ID? Don’t hand over the food; report the delivery as failed.',
+            )}
+          </T>
+        </>
+      ) : null}
+    </Card>
   );
 }
 /** What the customer pays at the door (design 08). Gives the parent a valid payment, or null. */
@@ -637,12 +734,14 @@ function Collect({ due, change }: { due: number; change: (payment: object | null
   );
 }
 function Fail({
+  minAge,
   phone,
   busy,
   error,
   on,
   cancel,
 }: {
+  minAge: number | null;
   phone: string;
   busy: boolean;
   error: unknown;
@@ -657,7 +756,7 @@ function Fail({
       <T size={20} b>
         {t('Hvorfor kunne du ikke levere?', 'Why did delivery fail?')}
       </T>
-      {(Object.keys(REASONS) as Reason[]).map((r) => (
+      {(Object.keys(REASONS) as Reason[]).filter((r) => r !== 'age_not_verified' || minAge).map((r) => (
         <Choice key={r} title={t(REASONS[r][0], REASONS[r][1])} selected={reason === r} on={() => setReason(r)} />
       ))}
       {reason === 'no_answer' && (

@@ -1,29 +1,39 @@
 import { useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, Clock, Phone, Plus, Star } from 'lucide-react-native';
+import { ArrowLeft, Clock, Phone, Plus, Star, Users } from 'lucide-react-native';
 import { api, type Entity } from '../api/client';
+import { addToGroup, type NewLine } from '../api/group';
 import { useAction, useResource } from '../api/hooks';
+import { useAgeBlocked } from '../api/status';
 import { comboChoices, comboPrice, comboReady, initialPicks, setPick, slotCount } from '../logic/combo';
 import { day } from '../logic/time';
 import { useApp } from '../store';
 import { back, Btn, C, Card, Chip, Choice, go, Head, IconBtn, Page, Pic, Qty, Row, T, Tag, Tap } from '../ui';
 import { Favorite, Info, Rating, useCover, useKroner, useOpens } from './cards';
 import { CartButton, EmptyLabel, ErrorText, nameOf, Notice, readCart, Result, Skeleton } from './common';
+import { GroupChoice } from './group';
 import { CENTER } from './home';
+import { LoyaltyBanner, type Loyalty } from './rewards';
 
 type Menu = Entity['PublicMenu'];
 type Dish = Menu['categories'][number]['items'][number];
 type Combo = NonNullable<Menu['combos']>[number];
 
 async function loadShop(slug: string) {
-  const { address } = await readCart();
+  const { address, groupOrders } = await readCart();
   const point = address?.location ?? CENTER;
   const [shop, menu] = await Promise.all([
     api.GET('/api/v1/restaurants/{slug}', { params: { path: { slug }, query: { lat: point.lat, lng: point.lng } } }),
     api.GET('/api/v1/restaurants/{slug}/menu', { params: { path: { slug } } }),
   ]);
-  return { shop: shop.data!, menu: menu.data!, hasAddress: !!address };
+  return {
+    shop: shop.data!,
+    loyalty: shop.data!.loyalty as Loyalty | null,
+    menu: menu.data!,
+    hasAddress: !!address,
+    sharing: groupOrders.find((g) => g.restaurantId === shop.data!.id),
+  };
 }
 const description = (d: { descriptionDa: string | null; descriptionEn: string | null }, en: number) =>
   (en && d.descriptionEn) || d.descriptionDa || '';
@@ -47,6 +57,7 @@ function DishCard({
   price,
   image,
   off,
+  minAge,
   on,
 }: {
   name: string;
@@ -54,8 +65,10 @@ function DishCard({
   price: string;
   image?: string;
   off?: string;
+  minAge?: number | null;
   on: () => void;
 }) {
+  const { t } = useApp();
   const plus = (
     <View
       style={{
@@ -69,13 +82,14 @@ function DishCard({
     </View>
   );
   return (
-    <Tap on={on} disabled={!!off} label={[name, text, price, off].filter(Boolean).join(', ')}>
+    <Tap on={on} disabled={!!off} label={[name, minAge && t(`aldersgrænse ${minAge} år`, `age limit ${minAge}`), text, price, off].filter(Boolean).join(', ')}>
       <Card>
         <Row>
           <View style={{ flex: 1, gap: 6 }}>
             <T size={17} b>
               {name}
             </T>
+            {minAge ? <Tag text={minAge + '+'} /> : null}
             {text ? (
               <T size={13} color={C.muted} lines={3}>
                 {text}
@@ -104,7 +118,9 @@ function DishCard({
   );
 }
 export function Restaurant() {
-  const { slug = '' } = useLocalSearchParams<{ slug: string }>(),
+  // With `group` the food goes to someone else's group order instead of the own cart.
+  const { slug = '', group } = useLocalSearchParams<{ slug: string; group?: string }>(),
+    blocked = useAgeBlocked(),
     { t, lang, money, pickup, setMode } = useApp(),
     kr = useKroner(),
     opens = useOpens(),
@@ -113,7 +129,15 @@ export function Restaurant() {
   const state = useResource(() => loadShop(slug), 'shop/' + slug);
   const missing = !!state.error && !state.data && (state.error as { status?: number }).status === 404;
   return (
-    <Page footer={<CartButton />} refresh={() => state.reload(true)}>
+    <Page
+      footer={
+        group ? (
+          <Btn icon={Users} title={t('Til fællesordren', 'To the group order')} on={() => router.dismissTo({ pathname: '/group', params: { token: group } })} />
+        ) : (
+          <CartButton />
+        )
+      }
+      refresh={() => state.reload(true)}>
       {missing ? (
         <>
           <Head title={t('Restaurant', 'Restaurant')} />
@@ -134,7 +158,7 @@ export function Restaurant() {
             </>
           }
         >
-          {({ shop, menu, hasAddress }) => {
+          {({ shop, loyalty, menu, hasAddress, sharing }) => {
             const now = pickup ? shop.status.pickup : shop.status.delivery,
               open = !!now?.open && shop.status.state === 'open',
               d = shop.eligibility?.delivery,
@@ -148,14 +172,17 @@ export function Restaurant() {
                 text={description(item, lang)}
                 price={(item.variants.length > 1 ? t('Fra ', 'From ') : '') + money(fromPrice(item))}
                 image={item.image?.card.webp}
+                minAge={item.minAge}
                 off={
-                  (pickup ? item.pickupAllowed : item.deliveryAllowed)
+                  blocked(item.minAge)
+                    ? t('Kan kun købes i restauranten', 'Only sold in the restaurant')
+                    : group || (pickup ? item.pickupAllowed : item.deliveryAllowed)
                     ? undefined
                     : pickup
                       ? t('Kan ikke afhentes', 'Not available for pickup')
                       : t('Kan ikke leveres', 'Not available for delivery')
                 }
-                on={() => router.push({ pathname: '/item', params: { slug, id: item.id } })}
+                on={() => router.push({ pathname: '/item', params: { slug, id: item.id, ...(group ? { group } : {}) } })}
               />
             );
             const popular = menu.categories
@@ -203,7 +230,9 @@ export function Restaurant() {
                       .join(' · ')}
                   </T>
                 </Row>
-                {(!offered || outside) && (
+                {!group && loyalty && <LoyaltyBanner loyalty={loyalty} />}
+                {!group && offered && <GroupChoice restaurantId={shop.id} name={shop.name} group={sharing} />}
+                {!group && (!offered || outside) && (
                   <Notice
                     text={
                       !offered
@@ -222,7 +251,7 @@ export function Restaurant() {
                     )}
                   </Notice>
                 )}
-                {offered && !outside && !open && !!(now?.nextOpenAt ?? shop.status.nextOpenAt) && (
+                {!group && offered && !outside && !open && !!(now?.nextOpenAt ?? shop.status.nextOpenAt) && (
                   <Notice
                     text={t(
                       'Du kan bestille nu og vælge et senere tidspunkt i kassen.',
@@ -266,7 +295,9 @@ export function Restaurant() {
                           money(c.fromPriceOre)
                         }
                         image={c.image?.card.webp}
-                        on={() => router.push({ pathname: '/item', params: { slug, combo: c.id } })}
+                        minAge={c.minAge}
+                        off={blocked(c.minAge) ? t('Kan kun købes i restauranten', 'Only sold in the restaurant') : undefined}
+                        on={() => router.push({ pathname: '/item', params: { slug, combo: c.id, ...(group ? { group } : {}) } })}
                       />
                     ))}
                   </>
@@ -390,13 +421,13 @@ function About({ shop }: { shop: Entity['PublicRestaurant'] }) {
 const choose = (name: string, t: (da: string, en: string) => string) =>
   /^(vælg|choose|pick)\b/i.test(name) ? name : t('Vælg ', 'Choose ') + name;
 export function Item() {
-  const { slug = '', id, combo } = useLocalSearchParams<{ slug: string; id?: string; combo?: string }>(),
+  const { slug = '', id, combo, group } = useLocalSearchParams<{ slug: string; id?: string; combo?: string; group?: string }>(),
     { t } = useApp();
   const state = useResource(() => loadShop(slug), 'shop/' + slug);
   const dish = state.data?.menu.categories.flatMap((c) => c.items).find((i) => i.id === id),
     deal = state.data?.menu.combos?.find((c) => c.id === combo);
-  if (state.data && dish) return <Options key={dish.id} dish={dish} title={state.data.shop.name} />;
-  if (state.data && deal) return <Deal key={deal.id} deal={deal} title={state.data.shop.name} />;
+  if (state.data && dish) return <Options key={dish.id} dish={dish} group={group} title={state.data.shop.name} />;
+  if (state.data && deal) return <Deal key={deal.id} deal={deal} group={group} title={state.data.shop.name} />;
   return (
     <Page>
       <Head title={state.data?.shop.name ?? t('Din ret', 'Your dish')} />
@@ -422,7 +453,8 @@ export function Item() {
   );
 }
 /** Adds to the cart, and lets a new restaurant in the cart follow the chosen delivery/pickup. */
-async function addToCart(body: { itemId?: string; variantId?: string; optionIds?: string[]; comboId?: string; choices?: { slotId: string; choiceId: string; qty: number }[]; qty: number }, pickup: boolean) {
+async function addToCart(body: NewLine, pickup: boolean, groupToken?: string) {
+  if (groupToken) return addToGroup(groupToken, body);
   const { data } = await api.POST('/api/v1/cart/items', { body });
   const wanted = pickup ? 'pickup' : 'delivery';
   const group = data?.groups.find((g) =>
@@ -458,8 +490,29 @@ function rule(min: number, max: number, t: (da: string, en: string) => string) {
   if (min === max) return t(`Vælg ${min}`, `Choose ${min}`);
   return min ? t(`Vælg ${min}–${max}`, `Choose ${min}–${max}`) : t(`Vælg op til ${max}`, `Choose up to ${max}`);
 }
-function Options({ dish: d, title }: { dish: Dish; title: string }) {
+function AgeNotice({ minAge }: { minAge: number | null }) {
+  const { t } = useApp(),
+    blocked = useAgeBlocked();
+  if (!minAge) return null;
+  return (
+    <Notice
+      text={
+        blocked(minAge)
+          ? t(
+              `Denne vare har en aldersgrænse på ${minAge} år og kan kun købes i restauranten.`,
+              `This item has an age limit of ${minAge} and can only be bought in the restaurant.`,
+            )
+          : t(
+              `Aldersgrænse ${minAge} år. Vis gyldigt ID, når du får maden.`,
+              `Age limit ${minAge}. Show valid ID when you receive the food.`,
+            )
+      }
+    />
+  );
+}
+function Options({ dish: d, title, group }: { dish: Dish; title: string; group?: string }) {
   const { t, lang, pickup, money } = useApp(),
+    blocked = useAgeBlocked(),
     [qty, setQty] = useState(1),
     [variantId, setVariant] = useState((d.variants.find((v) => v.isDefault) ?? d.variants[0])?.id),
     [options, setOptions] = useState<string[]>([]),
@@ -469,7 +522,7 @@ function Options({ dish: d, title }: { dish: Dish; title: string }) {
   const chosen = all.filter((o) => options.includes(o.id));
   const count = (g: Dish['modifierGroups'][number]) => g.options.filter((o) => options.includes(o.id)).length;
   const missing = d.modifierGroups.find((g) => count(g) < g.minSelect);
-  const allowed = pickup ? d.pickupAllowed : d.deliveryAllowed;
+  const allowed = !blocked(d.minAge) && (!!group || (pickup ? d.pickupAllowed : d.deliveryAllowed));
   const price = ((variant?.priceOre ?? d.priceOre) + chosen.reduce((n, o) => n + o.priceDeltaOre, 0)) * qty;
   const text = description(d, lang);
   function pick(g: Dish['modifierGroups'][number], id: string) {
@@ -497,6 +550,7 @@ function Options({ dish: d, title }: { dish: Dish; title: string }) {
                 await addToCart(
                   { itemId: d.id, variantId: variant?.id, optionIds: chosen.map((o) => o.id), qty },
                   pickup,
+                  group,
                 );
                 back();
               })
@@ -511,6 +565,7 @@ function Options({ dish: d, title }: { dish: Dish; title: string }) {
         {nameOf(d, lang)}
       </T>
       {text ? <T color={C.muted}>{text}</T> : null}
+      <AgeNotice minAge={d.minAge} />
       <Allergens list={d.allergens} />
       {d.variants.length > 0 && (
         <Card>
@@ -554,8 +609,9 @@ function Options({ dish: d, title }: { dish: Dish; title: string }) {
     </Page>
   );
 }
-function Deal({ deal: d, title }: { deal: Combo; title: string }) {
+function Deal({ deal: d, title, group }: { deal: Combo; title: string; group?: string }) {
   const { t, lang, pickup, money } = useApp(),
+    blocked = useAgeBlocked()(d.minAge),
     [qty, setQty] = useState(1),
     [picks, setPicks] = useState(() => initialPicks(d)),
     act = useAction();
@@ -568,7 +624,7 @@ function Deal({ deal: d, title }: { deal: Combo; title: string }) {
           <ErrorText error={act.error} />
           <Btn
             busy={act.busy}
-            disabled={!comboReady(d, picks)}
+            disabled={!comboReady(d, picks) || blocked}
             title={
               missing
                 ? choose(nameOf(missing, lang), t)
@@ -576,7 +632,7 @@ function Deal({ deal: d, title }: { deal: Combo; title: string }) {
             }
             on={() =>
               void act.run(async () => {
-                await addToCart({ comboId: d.id, choices: comboChoices(d, picks), qty }, pickup);
+                await addToCart({ comboId: d.id, choices: comboChoices(d, picks), qty }, pickup, group);
                 back();
               })
             }
@@ -590,6 +646,7 @@ function Deal({ deal: d, title }: { deal: Combo; title: string }) {
         {nameOf(d, lang)}
       </T>
       {text ? <T color={C.muted}>{text}</T> : null}
+      <AgeNotice minAge={d.minAge} />
       <Allergens list={d.allergens as Dish['allergens']} open={d.allergensDependOnChoices} />
       {d.slots.map((s) => (
         <Card key={s.id}>
