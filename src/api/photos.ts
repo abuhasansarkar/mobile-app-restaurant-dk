@@ -38,11 +38,13 @@ export async function uploadComplaintPhoto(orderId: string, asset: Picked): Prom
     body: { contentType, size },
   });
   const { id, upload } = data!;
-  const form = new FormData();
-  for (const [name, value] of Object.entries(upload.fields)) form.append(name, value);
-  form.append('file', file as Blob);
   // Straight to the storage, without any of this app's credentials.
-  const stored = await fetch(upload.url, { method: 'POST', body: form, credentials: 'omit' });
+  const stored = await fetch(upload.url, {
+    method: upload.method,
+    headers: upload.headers,
+    body: file as Blob,
+    credentials: 'omit',
+  });
   if (!stored.ok) throw new ApiError('PHOTO_NOT_USABLE', 400);
   await api.POST('/api/v1/orders/{orderId}/complaints/photos/{photoId}/complete', {
     params: { path: { orderId, photoId: id } },
