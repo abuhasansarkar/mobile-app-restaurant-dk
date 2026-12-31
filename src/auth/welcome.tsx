@@ -6,6 +6,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { ArrowLeft, ArrowRight, Bike, MapPin, ShoppingBag } from 'lucide-react-native';
 import { T, Tap, Row, C, Btn, IconBtn } from '../ui';
+import { Flag } from '../flag';
 import { usePlatformImage } from '../api/images';
 import { useApp } from '../store';
 import { useWelcome } from './startup';
@@ -42,9 +43,12 @@ export function Language() {
       label={t('English', 'Dansk')}
       style={{ borderRadius: 28, paddingHorizontal: 15, backgroundColor: C.white, alignItems: 'center' }}
     >
-      <T size={14} b>
-        {lang ? 'DA' : 'EN'}
-      </T>
+      <Row style={{ gap: 7 }}>
+        <Flag lang={lang ? 'da' : 'en'} size={16} />
+        <T size={14} b>
+          {lang ? 'DA' : 'EN'}
+        </T>
+      </Row>
     </Tap>
   );
 }

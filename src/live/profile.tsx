@@ -7,7 +7,6 @@ import {
   Gift,
   Headphones,
   Heart,
-  Languages,
   Mail,
   MapPin,
   Pencil,
@@ -27,6 +26,7 @@ import { dateTime } from '../logic/time';
 import { useWelcome } from '../auth/startup';
 import { useApp } from '../store';
 import { Btn, C, Card, Choice, go, Head, Page, Row, T, Tag, Tap } from '../ui';
+import { Flag } from '../flag';
 import { addressLine, cartKey, EmptyLabel, ErrorText, href, readCart, Result, SignIn, Skeleton } from './common';
 
 /** Messages on this phone: on only after the person chose it and the phone allowed it. */
@@ -168,7 +168,7 @@ export function Profile() {
           </>
         )}
         <Choice
-          icon={Languages}
+          leading={<Flag lang={lang ? 'da' : 'en'} size={15} />}
           title={lang ? 'Language · English → Dansk' : 'Sprog · Dansk → English'}
           link
           on={() => language(lang ? 0 : 1)}

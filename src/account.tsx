@@ -4,13 +4,13 @@ import {
   Heart,
   MapPin,
   Bike,
-  Languages,
   ShieldCheck,
   UserRound,
   Headphones,
   Star,
 } from 'lucide-react-native';
 import { Card, Choice, T, Page, Btn, Head, Field, Tag, Tap, Row, C, go, useIdParam, back } from './ui';
+import { Flag } from './flag';
 import { useApp } from './store';
 export function Account() {
   const { t, address, member, setMember, alerts, setAlerts, lang, setLang } = useApp();
@@ -43,7 +43,7 @@ export function Account() {
           on={() => setAlerts(!alerts)}
         />
         <Choice
-          icon={Languages}
+          leading={<Flag lang={lang ? 'da' : 'en'} size={15} />}
           title={lang ? 'Language · English → Dansk' : 'Sprog · Dansk → English'}
           link
           on={() => setLang(lang ? 0 : 1)}

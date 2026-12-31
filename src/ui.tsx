@@ -305,20 +305,31 @@ export function Choice({
   on,
   selected = false,
   icon: Icon,
+  leading,
+  was,
   link = false,
 }: {
   title: string;
   on: () => void;
   selected?: boolean;
   icon?: LucideIcon;
+  /** Shown in the icon's place, e.g. a flag. */
+  leading?: ReactNode;
+  /** A struck price after the title; only one the API sent (F42). */
+  was?: string;
   link?: boolean;
 }) {
   return (
     <Tap on={on} selected={link ? undefined : selected}>
       <Row>
-        {Icon && <Icon size={20} color={C.accent} />}
+        {leading ?? (Icon && <Icon size={20} color={C.accent} />)}
         <T style={{ flex: 1 }} b={selected}>
           {title}
+          {was ? (
+            <T size={13} color={C.muted} style={{ textDecorationLine: 'line-through' }}>
+              {'   ' + was}
+            </T>
+          ) : null}
         </T>
         {link ? (
           <ChevronRight size={18} color={C.muted} />
