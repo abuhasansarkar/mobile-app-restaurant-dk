@@ -74,6 +74,10 @@ const MESSAGES: Record<string, Text> = {
   COUPON_USAGE_LIMIT_REACHED: ['Koden er brugt op.', 'The code has been used up.'],
   COUPON_CUSTOMER_LIMIT_REACHED: ['Du har allerede brugt koden.', 'You’ve already used this code.'],
   COUPON_NOT_ELIGIBLE: ['Koden gælder ikke for din ordre.', 'The code doesn’t apply to your order.'],
+  COUPON_NOT_FOR_OFFERS: [
+    'Koden gælder ikke for retter på tilbud, og der er for lidt andet i ordren.',
+    'The code doesn’t apply to dishes on offer, and there is too little else in the order.',
+  ],
   COUPON_FULFILMENT_NOT_ALLOWED: ['Koden gælder ikke for denne leveringsform.', 'The code doesn’t apply to this fulfilment method.'],
   PHOTO_NOT_USABLE: ['Billedet kunne ikke sendes. Fjern det, og prøv igen.', 'The photo couldn’t be sent. Remove it and try again.'],
   FILE_TOO_LARGE: ['Billedet er for stort (højst 10 MB).', 'The photo is too large (at most 10 MB).'],

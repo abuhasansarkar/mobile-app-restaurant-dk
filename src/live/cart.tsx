@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowRight, MapPin } from 'lucide-react-native';
+import { seenCart } from '../api/cart';
 import { api, ApiError, mergeCart, message, useSession } from '../api/client';
 import { GROUP_POLL } from '../api/group';
 import { useAction, useResource } from '../api/hooks';
 import { Mode } from '../discovery';
+import { cartOfferEnd } from '../logic/offers';
 import { useApp } from '../store';
 import { Btn, C, Card, Choice, Field, go, Head, Page, Pic, Qty, Row, Split, T, Tag } from '../ui';
 import {
@@ -24,9 +26,10 @@ import {
   type CartGroup,
 } from './common';
 import { GroupChoice, type HostGroup } from './group';
+import { LineOffer, Saving } from './offer';
 import { RewardPick } from './rewards';
 
-type Issue = { code: string; blocking: boolean; missingOre?: number };
+type Issue = Pick<CartGroup['issues'][number], 'blocking' | 'reason' | 'offer' | 'unitPriceOre'> & { code: string };
 const ISSUES: Record<string, [string, string]> = {
   RESTAURANT_UNAVAILABLE: ['Restauranten tager ikke imod ordrer.', 'The restaurant isn’t taking orders.'],
   RESTAURANT_CLOSED: ['Restauranten er lukket nu. Vælg et senere tidspunkt i kassen.', 'The restaurant is closed now. Choose a later time at checkout.'],
@@ -42,18 +45,25 @@ const ISSUES: Record<string, [string, string]> = {
   PRICE_CHANGED: ['En pris er ændret, siden du lagde varen i kurven.', 'A price changed since you added the item.'],
 };
 export function Issues({ issues }: { issues: Issue[] }) {
-  const { t } = useApp();
+  const { t, lang, money } = useApp();
+  const text = (i: Issue) => {
+    if (i.reason === 'OFFER_ENDED' && i.offer && i.unitPriceOre)
+      return (
+        t(`Tilbuddet ${nameOf(i.offer, lang)} er slut. Ny pris: `, `The offer ${nameOf(i.offer, lang)} is over. New price: `) +
+        money(i.unitPriceOre)
+      );
+    return t(...(ISSUES[i.code] ?? ['Noget kan ikke bestilles lige nu.', 'Something can’t be ordered right now.']));
+  };
+  const texts = issues
+    // The missing amount has its own button.
+    .filter((i) => i.code !== 'BELOW_MIN_ORDER')
+    .map((i) => ({ text: text(i), bad: i.blocking }));
   return (
     <>
-      {issues
-        // The missing amount has its own button.
-        .filter((i, n) => i.code !== 'BELOW_MIN_ORDER' && issues.findIndex((x) => x.code === i.code) === n)
+      {texts
+        .filter((i, n) => texts.findIndex((x) => x.text === i.text) === n)
         .map((i) => (
-          <Notice
-            key={i.code}
-            bad={i.blocking}
-            text={t(...(ISSUES[i.code] ?? ['Noget kan ikke bestilles lige nu.', 'Something can’t be ordered right now.']))}
-          />
+          <Notice key={i.text} bad={i.bad} text={i.text} />
         ))}
     </>
   );
@@ -112,6 +122,7 @@ function CartCard({
             {l.image ? <Pic src={{ uri: l.image.thumb.webp }} h={60} w={60} /> : null}
             <View style={{ flex: 1, gap: 6 }}>
               <Split name={nameOf(l, lang)} value={money(l.lineTotalOre)} />
+              <LineOffer line={l} />
               <ForName name={l.forName} />
               {details ? (
                 <T size={12} color={C.muted}>
@@ -136,6 +147,7 @@ function CartCard({
       {!pickup && <Split name={t('Levering', 'Delivery')} value={money(g.deliveryFeeOre)} />}
       {discount > 0 && <Split name={t('Rabat', 'Discount')} value={'− ' + money(discount)} />}
       <Split name={t('I alt', 'Total')} value={money(g.totalOre - discount)} b />
+      <Saving lines={g.lines} />
       <Issues issues={g.issues} />
       {!!missing && (
         <Btn
@@ -189,6 +201,11 @@ function Coupon({ cart, applied }: { cart: CartData; applied: Quoted | undefined
                 setCoupons(next);
               }}
             />
+            {result?.coupon?.offersExcluded && (
+              <T size={13} color={C.muted}>
+                {t('Koden gælder ikke for retterne på tilbud.', 'The code doesn’t apply to the dishes on offer.')}
+              </T>
+            )}
             {result?.couponError && (
               <T size={13} color={C.red}>
                 {message(new ApiError(result.couponError.code, 409), t)}
@@ -241,7 +258,7 @@ export function Cart() {
   const { merge, skipped } = useLocalSearchParams<{ merge?: string; skipped?: string }>(),
     [sharing, setSharing] = useState(false),
     // While others add food to a group order, the cart changes by itself.
-    state = useResource(readCart, cartKey, sharing ? GROUP_POLL : 0),
+    state = useResource(readCart, cartKey, sharing ? GROUP_POLL : 0, cartOfferEnd),
     act = useAction(),
     session = useSession(),
     { t, money, setCuisine, coupons, setCoupons } = useApp();
@@ -264,7 +281,7 @@ export function Cart() {
     void act.run(async () => {
       try {
         const { data } = await save();
-        if (data && typeof data === 'object' && 'groups' in data) state.mutate(data as CartData);
+        if (data && typeof data === 'object' && 'groups' in data) state.mutate(seenCart(data as CartData));
         else await state.reload(true);
       } catch (error) {
         await state.reload(true);

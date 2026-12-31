@@ -2,14 +2,16 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { Info, ShoppingBag, TriangleAlert, WifiOff } from 'lucide-react-native';
+import { seenCart } from '../api/cart';
 import { api, message } from '../api/client';
 import { useResource, type Resource } from '../api/hooks';
+import { cartOfferEnd } from '../logic/offers';
 import { clock } from '../logic/time';
 import { Btn, Card, C, Row, T, go } from '../ui';
 import { useApp } from '../store';
 
 export const href = (path: string) => path as Href;
-export const readCart = async () => (await api.GET('/api/v1/cart')).data!;
+export const readCart = async () => seenCart((await api.GET('/api/v1/cart')).data!);
 export type Cart = Awaited<ReturnType<typeof readCart>>;
 export type CartGroup = Cart['groups'][number];
 export const cartKey = 'cart';
@@ -181,7 +183,7 @@ export function SignIn({ text }: { text?: string }) {
 /** The sticky orange bar, once something is in the cart. */
 export function CartButton() {
   const { t, money } = useApp();
-  const state = useResource(readCart, cartKey);
+  const state = useResource(readCart, cartKey, 0, cartOfferEnd);
   const count = state.data?.groups.reduce((n, g) => n + g.lines.reduce((a, l) => a + l.qty, 0), 0);
   if (!state.data || !count) return null;
   return (

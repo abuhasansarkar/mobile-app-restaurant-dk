@@ -20,6 +20,7 @@ import {
   Skeleton,
   type Cart,
 } from './common';
+import { LineOffer } from './offer';
 
 export type HostGroup = Cart['groupOrders'][number];
 /** Opens the group order of a restaurant, or the screen that starts one. */
@@ -339,6 +340,7 @@ function People({
               return (
                 <View key={l.id} style={{ gap: 5 }}>
                   <Split name={(edit ? '' : l.qty + ' × ') + nameOf(l, lang)} value={money(l.lineTotalOre)} />
+                  <LineOffer line={l} />
                   {details ? (
                     <T size={12} color={C.muted}>
                       {details}

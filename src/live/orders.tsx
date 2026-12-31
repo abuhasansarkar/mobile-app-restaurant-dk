@@ -14,6 +14,7 @@ import { Btn, C, Card, Choice, go, Head, Page, Pic, Row, Split, T, Tag, Tap } fr
 import { useCover, type Shop } from './cards';
 import { addressLine, Confirm, EmptyLabel, ErrorText, ForName, lineDetails, nameOf, Notice, openOrder, Result, SignIn, Skeleton } from './common';
 import { PinMap } from './map';
+import { LineOffer, Saving } from './offer';
 
 export const readCheckout = async (checkoutId: string) =>
   (await api.GET('/api/v1/checkouts/{checkoutId}', { params: { path: { checkoutId } } })).data!;
@@ -283,6 +284,7 @@ function OrderCard({ order: o, many, checkoutId, changed }: { order: Order; many
           return (
             <View key={l.id}>
               <Split name={l.qty + ' × ' + nameOf(l, lang)} value={money(l.lineTotalOre)} />
+              <LineOffer line={l} />
               <ForName name={l.forName} />
               {details ? (
                 <T size={12} color={C.muted}>
@@ -296,6 +298,7 @@ function OrderCard({ order: o, many, checkoutId, changed }: { order: Order; many
         {!pickup && <Split name={t('Levering', 'Delivery')} value={money(o.deliveryFeeOre)} />}
         {!!o.serviceFeeOre && <Split name={t('Servicegebyr', 'Service fee')} value={money(o.serviceFeeOre)} />}
         <Split name={pickup ? t('I alt', 'Total') : t('I alt inkl. levering', 'Total with delivery')} value={money(o.totalOre)} b />
+        <Saving lines={o.items} past />
         {o.payment && (
           <T size={14} color={C.muted}>
             {t(...METHOD[o.payment.method])} · {t(...(PAYMENT_STATUS[o.payment.status] ?? ['Afventer', 'Pending']))}

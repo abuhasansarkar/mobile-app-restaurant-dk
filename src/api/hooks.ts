@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { waitFor } from '../logic/offers';
 import { currentGuest, currentSession, onIdentity, useGuest, useSession } from './client';
 
 type Entry = { data: unknown; at: number };
@@ -25,8 +26,14 @@ export type Resource<T> = {
 /**
  * Loads on focus, when the app returns to the front and every `poll` ms. Replies after leaving the
  * screen, a new key or a change of account are ignored. A failed refresh keeps the last answer.
+ * `changesAt` tells from the data when prices change next (F42): it is loaded again right then.
  */
-export function useResource<T>(load: () => Promise<T>, key: string, poll = 0): Resource<T> {
+export function useResource<T>(
+  load: () => Promise<T>,
+  key: string,
+  poll = 0,
+  changesAt?: (data: T) => string | null | undefined,
+): Resource<T> {
   const user = useSession()?.user.id,
     guest = useGuest()?.phone;
   const owner = (user ?? guest ?? 'guest') + ':' + key;
@@ -86,6 +93,17 @@ export function useResource<T>(load: () => Promise<T>, key: string, poll = 0): R
         app.remove();
       };
     }, [reload, poll]),
+  );
+  const next = state.data === undefined ? undefined : changesAt?.(state.data),
+    { at, error } = state;
+  useFocusEffect(
+    useCallback(() => {
+      const ms = waitFor(next);
+      if (ms === null) return;
+      const timer = setTimeout(() => void reload(true), ms);
+      return () => clearTimeout(timer);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- every answer, also a failed one, starts a new wait.
+    }, [next, at, error, reload]),
   );
   return { data: state.data, error: state.error, busy: state.busy, at: state.at, reload, mutate };
 }

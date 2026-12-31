@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { ChevronDown, Heart, Search, SlidersHorizontal } from 'lucide-react-native';
 import { currentArea, useArea } from '../api/area';
+import { seenCart } from '../api/cart';
 import { api, useSession, type Entity } from '../api/client';
 import { rememberFavorites } from '../api/favorites';
 import { useAction, useResource } from '../api/hooks';
@@ -66,7 +67,7 @@ async function whereTo(user: string | undefined) {
   tried = user;
   const saved = (await api.GET('/api/v1/me/addresses')).data?.items.find((a) => a.isDefault);
   if (!saved) return null;
-  return (await api.PUT('/api/v1/cart/address', { body: { addressId: saved.id } })).data?.address ?? null;
+  return seenCart((await api.PUT('/api/v1/cart/address', { body: { addressId: saved.id } })).data!).address;
 }
 export function Catalog({ search = false }: { search?: boolean }) {
   const { t, lang, pickup, setMode, query, setQuery, cuisine, setCuisine } = useApp(),
@@ -102,7 +103,13 @@ export function Catalog({ search = false }: { search?: boolean }) {
       const notes = Object.fromEntries(
         found.items.map((i) => [
           i.restaurant.id,
-          i.dishes.map((d) => `${nameOf(d, lang)} ${kr(d.fromPriceOre)}`).join(' · '),
+          i.dishes
+            .map(
+              (d) =>
+                `${nameOf(d, lang)} ${d.hasSizes ? t('fra ', 'from ') : ''}${kr(d.fromPriceOre)}` +
+                (d.onOffer ? t(' (tilbud)', ' (offer)') : ''),
+            )
+            .join(' · '),
         ]),
       );
       const items: Shop[] = found.items.map((i) => i.restaurant);

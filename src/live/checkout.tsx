@@ -3,9 +3,11 @@ import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { Clock, CreditCard, Lock, MapPin, Smartphone, Wallet } from 'lucide-react-native';
+import { seenCart } from '../api/cart';
 import { api, ApiError, identity, isOffline, message, site, useGuest, useSession } from '../api/client';
 import { clearAttempt, prepareAttempt, readAttempt, recoverAttempt, rememberGuestOrder } from '../api/attempt';
 import { useAction, useResource } from '../api/hooks';
+import { cartOfferEnd } from '../logic/offers';
 import { METHOD } from '../logic/orders';
 import { chooseMethod, effectiveMethod, isOnline, type Method } from '../logic/payment';
 import { clock, day, dayKey } from '../logic/time';
@@ -25,6 +27,7 @@ import {
   Skeleton,
   type CartGroup,
 } from './common';
+import { LineOffer, Saving } from './offer';
 import { PhoneCheck } from './phone';
 import { RewardPick } from './rewards';
 
@@ -79,7 +82,7 @@ export function Checkout() {
       quote: cart.groups.length ? await readQuote(cart.groups, coupons) : null,
       maintenance: !!status?.data?.maintenance,
     };
-  }, 'checkout/' + JSON.stringify(coupons));
+  }, 'checkout/' + JSON.stringify(coupons), 0, (data) => cartOfferEnd(data?.cart));
 
   const cart = state.data?.cart,
     quote = state.data?.quote;
@@ -389,6 +392,7 @@ function Bill({ group: g, cart }: { group: Quote['groups'][number]; cart?: CartG
             {image ? <Pic src={{ uri: image.thumb.webp }} h={60} w={60} /> : null}
             <View style={{ flex: 1, gap: 4 }}>
               <Split name={l.qty + ' × ' + nameOf(l, lang)} value={money(l.lineTotalOre)} />
+              <LineOffer line={l} />
               <ForName name={cart?.lines.find((x) => x.id === l.lineId)?.forName} />
               {details ? (
                 <T size={12} color={C.muted}>
@@ -402,17 +406,26 @@ function Bill({ group: g, cart }: { group: Quote['groups'][number]; cart?: CartG
       {!!g.discountOre && (
         <Split name={t('Rabat', 'Discount') + (g.coupon ? ' · ' + g.coupon.code : '')} value={'− ' + money(g.discountOre)} />
       )}
+      {g.coupon?.offersExcluded && (
+        <T size={12} color={C.muted}>
+          {t('Koden gælder ikke for retterne på tilbud.', 'The code doesn’t apply to the dishes on offer.')}
+        </T>
+      )}
       {g.couponError && <Notice text={message(new ApiError(g.couponError.code, 409), t)} />}
       {!pickup && <Split name={t('Levering', 'Delivery')} value={money(g.deliveryFeeOre)} />}
       {!!g.serviceFeeOre && <Split name={t('Servicegebyr', 'Service fee')} value={money(g.serviceFeeOre)} />}
       <Split name={t('I alt', 'Total')} value={money(g.totalOre)} b />
+      <Saving lines={g.lines} />
       {vat > 0 && (
         <T size={12} color={C.muted}>
           {t('Heraf moms ', 'Incl. VAT ')}
           {money(vat)}
         </T>
       )}
-      <Issues issues={g.issues} />
+      {/* Reading the cart already took the notice about a changed price, so it comes from there. */}
+      <Issues
+        issues={[...g.issues.filter((i) => i.code !== 'PRICE_CHANGED'), ...(cart?.issues.filter((i) => i.code === 'PRICE_CHANGED') ?? [])]}
+      />
       {g.issues.some((i) => i.code === 'BELOW_MIN_ORDER') && (
         <Btn
           alt
@@ -448,10 +461,12 @@ function Time({ group: g, title, changed }: { group: CartGroup; title: string; c
   const pick = (scheduledFor: string | null) =>
     void act.run(async () => {
       if (scheduledFor !== g.scheduledFor) {
-        await api.PUT('/api/v1/cart/restaurants/{restaurantId}/prefs', {
+        const { data } = await api.PUT('/api/v1/cart/restaurants/{restaurantId}/prefs', {
           params: { path: { restaurantId: id } },
           body: { fulfilment: g.fulfilment, scheduledFor, note: g.note },
         });
+        // Another time can have another price; the answer to this change is the one that says so.
+        seenCart(data!);
         await changed();
       }
       setOpen(false);

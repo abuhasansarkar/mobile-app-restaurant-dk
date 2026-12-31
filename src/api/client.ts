@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import createClient from 'openapi-fetch';
 import { useSyncExternalStore } from 'react';
+import { seenCart } from './cart';
 import { ApiError } from './errors';
 import type { components, paths } from './schema';
 
@@ -183,6 +184,7 @@ export async function mergeCart() {
   const result = await api.POST('/api/v1/cart/merge');
   cart = '';
   await vault.write('cart', null);
+  if (result.data) seenCart(result.data);
   return result.data?.merge.skipped.length ?? 0;
 }
 const base64url = (v: string) => v.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');

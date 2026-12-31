@@ -9,6 +9,7 @@ import { clock, day, dayKey } from '../logic/time';
 import { useApp } from '../store';
 import { C, Card, go, IconBtn, Pic, Row, T, Tag, Tap } from '../ui';
 import { nameOf } from './common';
+import { OfferTag } from './offer';
 
 export type Shop = Entity['RestaurantCard'];
 const photos: Record<string, number> = {
@@ -131,6 +132,7 @@ export function ShopCard({ shop: s, pickup, note }: { shop: Shop; pickup: boolea
     : !pickup && s.deliveryFeeOre === 0
       ? t('Gratis levering', 'Free delivery')
       : t('Åben', 'Open');
+  const offer = s.badges.includes('offer');
   return (
     <Card style={{ padding: 0, overflow: 'hidden', gap: 0 }}>
       <Tap
@@ -138,6 +140,7 @@ export function ShopCard({ shop: s, pickup, note }: { shop: Shop; pickup: boolea
         label={[
           s.name,
           tag,
+          offer && t('tilbud', 'offer'),
           s.rating && t('bedømt ', 'rated ') + s.rating.average,
           `${s.etaMin}–${s.etaMax} min`,
           !pickup && s.deliveryFeeOre != null && t('levering ', 'delivery ') + kr(s.deliveryFeeOre),
@@ -172,8 +175,11 @@ export function ShopCard({ shop: s, pickup, note }: { shop: Shop; pickup: boolea
       <View style={{ position: 'absolute', top: 11, right: 11 }}>
         <Favorite id={s.id} />
       </View>
-      <View style={{ position: 'absolute', top: 13, left: 12 }} pointerEvents="none">
-        <Tag text={tag} ok={s.status.open} />
+      <View style={{ position: 'absolute', top: 13, left: 12, right: 66 }} pointerEvents="none">
+        <Row style={{ gap: 6, flexWrap: 'wrap' }}>
+          <Tag text={tag} ok={s.status.open} />
+          {offer && <OfferTag />}
+        </Row>
       </View>
     </Card>
   );

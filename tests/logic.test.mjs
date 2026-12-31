@@ -5,6 +5,7 @@ import { chooseMethod, effectiveMethod, paymentOutcome, safePaymentUrl } from '.
 import { comboChoices, comboPrice, comboReady, initialPicks, setPick } from '../src/logic/combo.ts';
 import { cashIn, cashResult, nextStep, parseKroner, sortTasks, waitsForKitchen } from '../src/logic/driver.ts';
 import { canCancel, chatVisible, ORDER_STATUS, reportable, statusText, timeline } from '../src/logic/orders.ts';
+import { beforeTotal, cartOfferEnd, dishPrice, keepPriceNotices, offerEnds, offerLater, saved, waitFor } from '../src/logic/offers.ts';
 import { handoversFor, needsProof, proofOf } from '../src/logic/handover.ts';
 import { storeLink, versionState } from '../src/logic/version.ts';
 import { clock, dayKey, eta } from '../src/logic/time.ts';
@@ -125,4 +126,57 @@ test('Danish time in winter and summer', () => {
   assert.match(clock('2026-07-01T12:00:00Z', 0), /14.00/);
   assert.equal(dayKey('2026-06-30T22:30:00Z'), '2026-07-01');
   assert.match(eta('2026-01-01T12:00:00Z', 25, 35, 1), /13.25–13.35/);
+});
+test('offers: the price on a dish', () => {
+  const size = (priceOre, beforePriceOre) => ({ priceOre, ...(beforePriceOre ? { beforePriceOre } : {}) });
+  assert.deepEqual(dishPrice({ priceOre: 7920, beforePriceOre: 9900, variants: [] }), { ore: 7920, before: 9900, from: false });
+  // Without a before price from the API nothing is struck through.
+  assert.deepEqual(dishPrice({ priceOre: 7920, variants: [] }), { ore: 7920, before: null, from: false });
+  assert.deepEqual(dishPrice({ priceOre: 5000, variants: [size(9000, 12000), size(7000, 8000)] }), { ore: 7000, before: 8000, from: true });
+});
+test('offers: when they end and begin, Danish time', () => {
+  const now = Date.parse('2027-01-08T14:00:00Z');
+  assert.equal(offerEnds('2027-01-08T16:00:00Z', 0, now), 'Slutter kl. 17.00');
+  assert.equal(offerEnds('2027-01-08T16:00:00Z', 1, now), 'Ends 17:00');
+  assert.equal(offerEnds('2027-01-08T23:00:00Z', 0, now), 'Slutter ved midnat');
+  assert.match(offerEnds('2027-01-09T23:00:00Z', 1, now), /^Until Sat,? 9 Jan, that day included$/);
+  assert.match(offerEnds('2027-01-09T23:00:00Z', 0, now), /^Til og med lør\.? .*9\. jan/);
+  assert.match(offerEnds('2027-01-10T16:00:00Z', 0, now), /^Slutter .*10\. jan.* kl\. 17\.00$/);
+  // Summer time: midnight is 22:00 UTC.
+  assert.equal(offerEnds('2027-07-01T22:00:00Z', 1, Date.parse('2027-07-01T10:00:00Z')), 'Ends at midnight');
+  const later = { startsAt: '2027-01-08T16:00:00Z', endsAt: '2027-01-08T19:00:00Z' };
+  assert.equal(offerLater(later, '79,20 kr.', 0), 'Tilbud i dag kl. 17.00–20.00: 79,20 kr.');
+  assert.equal(offerLater({ ...later, endsAt: '2027-01-08T23:00:00Z' }, 'DKK 79.20', 1), 'Offer today from 17:00: DKK 79.20');
+});
+test('offers: savings count only lines with a before price', () => {
+  const line = (qty, lineTotalOre, before) => ({ qty, lineTotalOre, offer: before === undefined ? null : { beforeUnitPriceOre: before } });
+  assert.equal(beforeTotal(line(2, 15840, 9900)), 19800);
+  assert.equal(beforeTotal(line(2, 15840, null)), null);
+  assert.equal(beforeTotal(line(1, 9900, 9900)), null);
+  assert.equal(saved([line(2, 15840, 9900), line(1, 5000, null), line(1, 3000)]), 3960);
+});
+test('offers: the cart follows its prices', () => {
+  const line = (id, unitPriceOre, endsAt) => ({ id, unitPriceOre, offer: endsAt ? { endsAt } : null });
+  const group = (lines, issues = [], scheduledFor = null) => ({ lines, issues, scheduledFor });
+  const early = '2027-01-08T16:00:00Z',
+    late = '2027-01-08T19:00:00Z';
+  assert.equal(cartOfferEnd({ groups: [group([line('a', 1, late), line('b', 1, early)]), group([line('c', 1)])] }), early);
+  // A scheduled order has the price of its own time, whatever the clock says.
+  assert.equal(cartOfferEnd({ groups: [group([line('a', 1, early)], [], '2027-01-09T16:00:00Z')] }), undefined);
+  assert.equal(cartOfferEnd(undefined), undefined);
+
+  const notice = { code: 'PRICE_CHANGED', lineId: 'a', unitPriceOre: 9900 };
+  const told = { groups: [group([line('a', 9900)], [notice])] };
+  assert.deepEqual(keepPriceNotices(told, { groups: [group([line('a', 9900)])] }).groups[0].issues, [notice]);
+  assert.deepEqual(keepPriceNotices(told, told).groups[0].issues, [notice]);
+  // Gone when the price moved again or the dish left the cart.
+  assert.deepEqual(keepPriceNotices(told, { groups: [group([line('a', 7920)])] }).groups[0].issues, []);
+  assert.deepEqual(keepPriceNotices(told, { groups: [group([line('b', 9900)])] }).groups[0].issues, []);
+
+  const now = Date.parse(early);
+  assert.equal(waitFor(null, now), null);
+  assert.equal(waitFor(late, now), 3 * 3_600_000 + 1000);
+  assert.equal(waitFor(early, now), 15_000);
+  // A longer timer would fire at once.
+  assert.equal(waitFor('2027-12-31T00:00:00Z', now), 2 ** 31 - 1);
 });

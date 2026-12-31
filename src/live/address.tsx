@@ -4,6 +4,7 @@ import * as Location from 'expo-location';
 import { useLocalSearchParams } from 'expo-router';
 import { LocateFixed, MapIcon, MapPin, Trash2 } from 'lucide-react-native';
 import { chooseArea, clearArea } from '../api/area';
+import { seenCart } from '../api/cart';
 import { api, ApiError, useSession } from '../api/client';
 import { useAction, useResource } from '../api/hooks';
 import { currentPosition } from '../api/position';
@@ -66,7 +67,7 @@ export function Address() {
   const use = () =>
     act.run(async () => {
       const place = { floor: floor.trim() || null, door: door.trim() || null };
-      await api.PUT('/api/v1/cart/address', { body: { providerId: found!.providerId, ...place } });
+      seenCart((await api.PUT('/api/v1/cart/address', { body: { providerId: found!.providerId, ...place } })).data!);
       clearArea();
       if (user && keep && !mine.some((a) => a.providerId === found!.providerId))
         await api
@@ -170,7 +171,7 @@ export function Address() {
                   selected={saved.data?.cart?.savedAddressId === a.id}
                   on={() =>
                     void act.run(async () => {
-                      await api.PUT('/api/v1/cart/address', { body: { addressId: a.id } });
+                      seenCart((await api.PUT('/api/v1/cart/address', { body: { addressId: a.id } })).data!);
                       clearArea();
                       back();
                     })

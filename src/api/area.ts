@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
+import { seenCart } from './cart';
 import { api } from './client';
 
 /** A whole postcode ("2200 København N"): enough to look around, not to deliver to. */
@@ -31,7 +32,7 @@ export async function restoreArea() {
 }
 /** The cart forgets its address first, so no order goes to the place from before. */
 export async function chooseArea(next: Area) {
-  await api.DELETE('/api/v1/cart/address');
+  seenCart((await api.DELETE('/api/v1/cart/address')).data!);
   show(next);
   await AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => undefined);
 }
